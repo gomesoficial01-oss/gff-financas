@@ -30,3 +30,4 @@ main{max-width:720px;margin:0 auto;padding:18px}
 dialog{border:1px solid var(--ln);border-radius:14px;background:var(--card);color:var(--ink);max-width:400px;width:calc(100% - 32px);padding:22px}
 dialog::backdrop{background:#0008}
 .vazio{padding:24px;text-align:center;color:var(--mut);border:1px dashed var(--ln);border-radius:10px}
+select{text-overflow:ellipsis;padding-right:6px}.linha{grid-template-columns:1fr 1fr}@media(max-width:420px){#f-conta .linha{grid-template-columns:1.4fr 1fr}}.v.pos{color:var(--pri)}

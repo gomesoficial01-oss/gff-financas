@@ -1,4 +1,6 @@
 # Histórico
+## v4
+- Lançamentos (receitas e despesas), categorias padrão, saldo das contas = inicial + movimentos.
 ## v3.1
 - App ajustado à tabela accounts existente (account_type, initial_balance_cents, active).
 ## v3 — Reconstrução
