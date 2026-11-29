@@ -1,4 +1,6 @@
 # Histórico
+## v4.1
+- Service worker sempre busca a versão mais nova (sem cache do navegador), atualiza e recarrega sozinho; botão Instalar app.
 ## v4
 - Lançamentos (receitas e despesas), categorias padrão, saldo das contas = inicial + movimentos.
 ## v3.1

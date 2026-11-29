@@ -33,7 +33,7 @@
 
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
-<div><button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
+<div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
 <nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
@@ -63,5 +63,14 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="supabase.js"></script><script src="auth.js"></script><script src="app.js"></script>
-<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"))</script>
+<script>
+let dp=null;const bi=document.getElementById("b-instalar");
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();dp=e;bi.hidden=false});
+bi.onclick=async()=>{if(!dp)return;dp.prompt();await dp.userChoice;dp=null;bi.hidden=true};
+addEventListener("appinstalled",()=>{bi.hidden=true});
+if("serviceWorker"in navigator){
+  let rec=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(rec)return;rec=true;location.reload()});
+  addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}));
+}
+</script>
 </body></html>
