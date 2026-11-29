@@ -1,4 +1,6 @@
 # Histórico
+## v6.1
+- A pagar: calendário mensal, navegação entre meses, contas parceladas (start_date, installments).
 ## v6
 - Contas a pagar (recurring_bills): vencimentos, pagar gera despesa.
 ## v5

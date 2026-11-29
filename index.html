@@ -62,13 +62,16 @@
 <button class="pri" type="submit">Salvar limite</button><div class="msg" id="m-orc" role="alert"></div></form>
 </main>
 <main id="mod-pagar" hidden>
-<h2>Contas a pagar de <span id="p-mes"></span></h2>
+<div style="display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px"><button type="button" id="p-ant" class="sec" aria-label="Mês anterior">◀</button><h2 style="text-align:center;margin:0;text-transform:capitalize"><span id="p-mes"></span></h2><button type="button" id="p-prox" class="sec" aria-label="Próximo mês">▶</button></div>
+<div id="p-cal" class="cal"></div>
 <label for="p-conta">Pagar com a conta</label><select id="p-conta"></select>
 <div id="l-pagar" style="margin-top:12px"></div>
 <form id="f-pagar" class="cx" style="max-width:none;margin-top:16px"><h2>Nova conta mensal</h2>
 <label for="p-nome">Nome</label><input id="p-nome" required maxlength="60" placeholder="Ex.: Aluguel, Internet">
 <div class="linha"><div><label for="p-valor">Valor (R$)</label><input id="p-valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div><div><label for="p-dia">Dia do vencimento</label><input id="p-dia" type="number" min="1" max="31" required></div></div>
 <label for="p-cat">Categoria</label><select id="p-cat" required></select>
+<div class="linha"><div><label for="p-tipo">Tipo</label><select id="p-tipo"><option value="mensal">Todo mês (sem fim)</option><option value="parc">Parcelada</option></select></div><div id="p-parc-w" hidden><label for="p-parc">Nº de parcelas</label><input id="p-parc" type="number" min="2" max="600" value="2"></div></div>
+<label for="p-inicio">Primeiro mês</label><input id="p-inicio" type="month" required>
 <button class="pri" type="submit">Cadastrar</button><div class="msg" id="m-pagar" role="alert"></div></form>
 </main></section>
 

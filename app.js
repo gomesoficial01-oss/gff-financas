@@ -130,46 +130,73 @@ $("f-orc").onsubmit = async e => {
   msgx("m-orc", "Limite salvo.", true); $("o-valor").value = ""; listarOrc();
 };
 
+let pm = new Date(); pm = new Date(pm.getFullYear(), pm.getMonth(), 1); let pdia = null;
+const iso = d => d.toLocaleDateString("sv-SE");
+const entre = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+$("p-ant").onclick = () => { pm = new Date(pm.getFullYear(), pm.getMonth() - 1, 1); pdia = null; listarPagar(); };
+$("p-prox").onclick = () => { pm = new Date(pm.getFullYear(), pm.getMonth() + 1, 1); pdia = null; listarPagar(); };
+$("p-tipo").onchange = () => $("p-parc-w").hidden = $("p-tipo").value !== "parc";
 async function listarPagar() {
-  await carregarBase(); const mes = mesAtual(); $("p-mes").textContent = mes.nome;
-  $("p-conta").innerHTML = ""; contas.forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-conta").append(o); });
-  $("p-cat").innerHTML = ""; cats.filter(c => c.category_type !== "income").forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-cat").append(o); });
+  await carregarBase();
+  $("p-mes").textContent = pm.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const sel = $("p-conta").value;
+  $("p-conta").innerHTML = ""; contas.forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-conta").append(o); }); if (sel) $("p-conta").value = sel;
+  if (!$("p-cat").options.length) cats.filter(c => c.category_type !== "income").forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-cat").append(o); });
+  if (!$("p-inicio").value) $("p-inicio").value = iso(new Date()).slice(0, 7);
+  const ini = iso(pm), ult = new Date(pm.getFullYear(), pm.getMonth() + 1, 0), fim = iso(ult);
   const [b, t] = await Promise.all([
-    sb.from("recurring_bills").select("id,name,category_id,amount_cents,due_day").eq("family_id", GFF.familia).eq("active", true).eq("frequency", "monthly"),
-    sb.from("transactions").select("description").eq("family_id", GFF.familia).eq("transaction_type", "expense").gte("transaction_date", mes.ini).lte("transaction_date", mes.fim)
+    sb.from("recurring_bills").select("id,name,category_id,amount_cents,due_day,start_date,installments").eq("family_id", GFF.familia).eq("active", true).eq("frequency", "monthly"),
+    sb.from("transactions").select("description").eq("family_id", GFF.familia).eq("transaction_type", "expense").gte("transaction_date", ini).lte("transaction_date", fim)
   ]);
-  const box = $("l-pagar"); box.innerHTML = "";
-  if (b.error || t.error) { box.append(el("div", "Não foi possível carregar as contas a pagar.", "vazio")); return; }
+  const box = $("l-pagar"), cal = $("p-cal"); box.innerHTML = ""; cal.innerHTML = "";
+  if (b.error || t.error) { box.append(el("div", "Não foi possível carregar. Se o erro persistir, rode o SQL das colunas start_date e installments.", "vazio")); return; }
   const pagas = new Set(t.data.map(x => (x.description || "").trim().toLowerCase()));
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-  const ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
-  const lista = b.data.map(x => { const dia = Math.min(x.due_day, ultimo); return { ...x, dia, dias: Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), dia) - hoje) / 86400000), paga: pagas.has(x.name.trim().toLowerCase()) }; }).sort((x, y) => x.paga - y.paga || x.dia - y.dia);
-  if (!lista.length) box.append(el("div", "Nenhuma conta cadastrada. Cadastre a primeira abaixo.", "vazio"));
-  lista.forEach(x => {
-    const st = x.paga ? "paga" : x.dias < 0 ? "venc" : x.dias <= 7 ? "prox" : "";
+  let lista = [];
+  b.data.forEach(x => {
+    const n = x.start_date ? entre(new Date(x.start_date + "T00:00:00"), pm) : 0;
+    if (n < 0 || (x.installments && n >= x.installments)) return;
+    const dia = Math.min(x.due_day, ult.getDate()), venc = new Date(pm.getFullYear(), pm.getMonth(), dia);
+    const dias = Math.round((venc - hoje) / 86400000), paga = pagas.has(x.name.trim().toLowerCase());
+    lista.push({ ...x, dia, dias, paga, venc, parcela: x.installments ? (n + 1) + "/" + x.installments : null, st: paga ? "paga" : dias < 0 ? "venc" : dias <= 7 ? "prox" : "" });
+  });
+  lista.sort((x, y) => x.paga - y.paga || x.dia - y.dia);
+  "DSTQQSS".split("").forEach(d => cal.append(el("b", d)));
+  for (let k = 0; k < pm.getDay(); k++) cal.append(el("div", null, "vz"));
+  for (let d = 1; d <= ult.getDate(); d++) {
+    const c = el("button", null, (hoje.getTime() === new Date(pm.getFullYear(), pm.getMonth(), d).getTime() ? "hoje " : "") + (pdia === d ? "sel" : ""));
+    c.type = "button"; c.append(el("span", String(d)));
+    const pt = el("span", null, "pt"); lista.filter(x => x.dia === d).forEach(x => pt.append(el("i", null, x.st))); c.append(pt);
+    c.setAttribute("aria-label", "Dia " + d); c.onclick = () => { pdia = pdia === d ? null : d; listarPagar(); }; cal.append(c);
+  }
+  const vis = pdia ? lista.filter(x => x.dia === pdia) : lista;
+  if (!vis.length) box.append(el("div", pdia ? "Nada vence no dia " + pdia + "." : "Nenhuma conta neste mês. Cadastre abaixo.", "vazio"));
+  vis.forEach(x => {
     const txt = x.paga ? "Paga" : x.dias < 0 ? "Vencida há " + (-x.dias) + (x.dias === -1 ? " dia" : " dias") : x.dias === 0 ? "Vence hoje" : x.dias <= 7 ? "Vence em " + x.dias + (x.dias === 1 ? " dia" : " dias") : "";
-    const d = el("div", null, "item " + st), i = el("div"); i.style.flex = "1";
-    i.append(el("b", x.name), el("div", ["Dia " + x.dia, brl(Number(x.amount_cents || 0) / 100), txt].filter(Boolean).join(" · "), "mut"));
+    const d = el("div", null, "item " + x.st), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.name), el("div", ["Dia " + x.dia, brl(Number(x.amount_cents || 0) / 100), x.parcela && "Parcela " + x.parcela, txt].filter(Boolean).join(" · "), "mut"));
     d.append(i);
     if (!x.paga) {
       const p = el("button", "Pagar"); p.style.color = "var(--pri)";
       p.onclick = async () => {
         if (!$("p-conta").value) return alert("Cadastre uma conta antes de pagar.");
         if (!confirm("Registrar pagamento de " + x.name + " (" + brl(Number(x.amount_cents || 0) / 100) + ")?")) return;
-        const r = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("p-conta").value, category_id: x.category_id, transaction_type: "expense", amount_cents: x.amount_cents, description: x.name, payment_method: "other", transaction_date: hoje.toLocaleDateString("sv-SE") });
+        const data = iso(pm) === iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1)) ? iso(hoje) : iso(x.venc);
+        const r = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("p-conta").value, category_id: x.category_id, transaction_type: "expense", amount_cents: x.amount_cents, description: x.name, payment_method: "other", transaction_date: data });
         if (r.error) { console.error(r.error); alert("Não foi possível registrar: " + r.error.message); } else listarPagar();
       };
       d.append(p);
     }
     const rm = el("button", "Remover"); rm.setAttribute("aria-label", "Remover " + x.name);
-    rm.onclick = async () => { if (confirm("Remover " + x.name + " das contas a pagar?")) { await sb.from("recurring_bills").update({ active: false }).eq("id", x.id); listarPagar(); } };
+    rm.onclick = async () => { if (confirm("Remover " + x.name + " de todos os meses?")) { await sb.from("recurring_bills").update({ active: false }).eq("id", x.id); listarPagar(); } };
     d.append(rm); box.append(d);
   });
 }
 $("f-pagar").onsubmit = async e => {
-  e.preventDefault();
-  const r = await sb.from("recurring_bills").insert({ family_id: GFF.familia, name: $("p-nome").value.trim(), category_id: $("p-cat").value, amount_cents: Math.round(Number($("p-valor").value) * 100), due_day: Number($("p-dia").value), frequency: "monthly", active: true });
+  e.preventDefault(); const parc = $("p-tipo").value === "parc" ? Number($("p-parc").value) : null;
+  if (parc !== null && (!Number.isInteger(parc) || parc < 2)) return msgx("m-pagar", "Informe 2 ou mais parcelas.");
+  const r = await sb.from("recurring_bills").insert({ family_id: GFF.familia, name: $("p-nome").value.trim(), category_id: $("p-cat").value, amount_cents: Math.round(Number($("p-valor").value) * 100), due_day: Number($("p-dia").value), frequency: "monthly", active: true, start_date: $("p-inicio").value + "-01", installments: parc });
   if (r.error) { console.error(r.error); return msgx("m-pagar", "Não foi possível salvar: " + r.error.message); }
-  msgx("m-pagar", "Conta cadastrada.", true); e.target.reset(); listarPagar();
+  msgx("m-pagar", "Conta cadastrada.", true); const m = $("p-inicio").value; e.target.reset(); $("p-inicio").value = m; $("p-parc-w").hidden = true; listarPagar();
 };
 window.onEntrar = listarContas;
