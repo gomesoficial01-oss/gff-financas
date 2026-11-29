@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -128,5 +128,48 @@ $("f-orc").onsubmit = async e => {
     : await sb.from("budgets").insert({ family_id: GFF.familia, category_id: cid, name: cat.name, amount_cents: cents, period_start: mes.ini, period_end: mes.fim });
   if (r.error) { console.error(r.error); return msgx("m-orc", "Não foi possível salvar: " + r.error.message); }
   msgx("m-orc", "Limite salvo.", true); $("o-valor").value = ""; listarOrc();
+};
+
+async function listarPagar() {
+  await carregarBase(); const mes = mesAtual(); $("p-mes").textContent = mes.nome;
+  $("p-conta").innerHTML = ""; contas.forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-conta").append(o); });
+  $("p-cat").innerHTML = ""; cats.filter(c => c.category_type !== "income").forEach(c => { const o = el("option", c.name); o.value = c.id; $("p-cat").append(o); });
+  const [b, t] = await Promise.all([
+    sb.from("recurring_bills").select("id,name,category_id,amount_cents,due_day").eq("family_id", GFF.familia).eq("active", true).eq("frequency", "monthly"),
+    sb.from("transactions").select("description").eq("family_id", GFF.familia).eq("transaction_type", "expense").gte("transaction_date", mes.ini).lte("transaction_date", mes.fim)
+  ]);
+  const box = $("l-pagar"); box.innerHTML = "";
+  if (b.error || t.error) { box.append(el("div", "Não foi possível carregar as contas a pagar.", "vazio")); return; }
+  const pagas = new Set(t.data.map(x => (x.description || "").trim().toLowerCase()));
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+  const lista = b.data.map(x => { const dia = Math.min(x.due_day, ultimo); return { ...x, dia, dias: Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), dia) - hoje) / 86400000), paga: pagas.has(x.name.trim().toLowerCase()) }; }).sort((x, y) => x.paga - y.paga || x.dia - y.dia);
+  if (!lista.length) box.append(el("div", "Nenhuma conta cadastrada. Cadastre a primeira abaixo.", "vazio"));
+  lista.forEach(x => {
+    const st = x.paga ? "paga" : x.dias < 0 ? "venc" : x.dias <= 7 ? "prox" : "";
+    const txt = x.paga ? "Paga" : x.dias < 0 ? "Vencida há " + (-x.dias) + (x.dias === -1 ? " dia" : " dias") : x.dias === 0 ? "Vence hoje" : x.dias <= 7 ? "Vence em " + x.dias + (x.dias === 1 ? " dia" : " dias") : "";
+    const d = el("div", null, "item " + st), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.name), el("div", ["Dia " + x.dia, brl(Number(x.amount_cents || 0) / 100), txt].filter(Boolean).join(" · "), "mut"));
+    d.append(i);
+    if (!x.paga) {
+      const p = el("button", "Pagar"); p.style.color = "var(--pri)";
+      p.onclick = async () => {
+        if (!$("p-conta").value) return alert("Cadastre uma conta antes de pagar.");
+        if (!confirm("Registrar pagamento de " + x.name + " (" + brl(Number(x.amount_cents || 0) / 100) + ")?")) return;
+        const r = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("p-conta").value, category_id: x.category_id, transaction_type: "expense", amount_cents: x.amount_cents, description: x.name, payment_method: "other", transaction_date: hoje.toLocaleDateString("sv-SE") });
+        if (r.error) { console.error(r.error); alert("Não foi possível registrar: " + r.error.message); } else listarPagar();
+      };
+      d.append(p);
+    }
+    const rm = el("button", "Remover"); rm.setAttribute("aria-label", "Remover " + x.name);
+    rm.onclick = async () => { if (confirm("Remover " + x.name + " das contas a pagar?")) { await sb.from("recurring_bills").update({ active: false }).eq("id", x.id); listarPagar(); } };
+    d.append(rm); box.append(d);
+  });
+}
+$("f-pagar").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("recurring_bills").insert({ family_id: GFF.familia, name: $("p-nome").value.trim(), category_id: $("p-cat").value, amount_cents: Math.round(Number($("p-valor").value) * 100), due_day: Number($("p-dia").value), frequency: "monthly", active: true });
+  if (r.error) { console.error(r.error); return msgx("m-pagar", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-pagar", "Conta cadastrada.", true); e.target.reset(); listarPagar();
 };
 window.onEntrar = listarContas;

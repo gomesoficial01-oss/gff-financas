@@ -1,4 +1,6 @@
 # Histórico
+## v6
+- Contas a pagar (recurring_bills): vencimentos, pagar gera despesa.
 ## v5
 - Orçamento mensal por categoria (tabela budgets), com barra e alertas a 80% e 100%.
 ## v4.3

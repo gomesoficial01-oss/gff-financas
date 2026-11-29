@@ -34,7 +34,7 @@
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
 <div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
-<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button></nav>
+<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
 <h2>Contas</h2><div id="lista"></div>
@@ -60,6 +60,16 @@
 <label for="o-cat">Categoria de despesa</label><select id="o-cat" required></select>
 <label for="o-valor">Limite do mês (R$)</label><input id="o-valor" type="number" step="0.01" min="0" inputmode="decimal" required>
 <button class="pri" type="submit">Salvar limite</button><div class="msg" id="m-orc" role="alert"></div></form>
+</main>
+<main id="mod-pagar" hidden>
+<h2>Contas a pagar de <span id="p-mes"></span></h2>
+<label for="p-conta">Pagar com a conta</label><select id="p-conta"></select>
+<div id="l-pagar" style="margin-top:12px"></div>
+<form id="f-pagar" class="cx" style="max-width:none;margin-top:16px"><h2>Nova conta mensal</h2>
+<label for="p-nome">Nome</label><input id="p-nome" required maxlength="60" placeholder="Ex.: Aluguel, Internet">
+<div class="linha"><div><label for="p-valor">Valor (R$)</label><input id="p-valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div><div><label for="p-dia">Dia do vencimento</label><input id="p-dia" type="number" min="1" max="31" required></div></div>
+<label for="p-cat">Categoria</label><select id="p-cat" required></select>
+<button class="pri" type="submit">Cadastrar</button><div class="msg" id="m-pagar" role="alert"></div></form>
 </main></section>
 
 <dialog id="d-senha"><form id="f-alt"><h2>Alterar senha</h2>
