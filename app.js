@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  $("mod-contas").hidden = b.dataset.mod !== "contas"; $("mod-lanc").hidden = b.dataset.mod !== "lanc";
-  b.dataset.mod === "contas" ? listarContas() : listarLanc();
+  ["contas", "lanc", "orc"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -91,5 +91,42 @@ $("f-lanc").onsubmit = async e => {
   const { error } = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("x-conta").value, category_id: $("x-cat").value, transaction_type: $("x-tipo").value, amount_cents: Math.round(Number($("x-valor").value) * 100), description: $("x-desc").value.trim(), payment_method: "other", transaction_date: $("x-data").value });
   if (error) { console.error(error); return msgx("m-lanc", "Não foi possível salvar: " + error.message); }
   msgx("m-lanc", "Lançamento salvo.", true); $("x-valor").value = ""; $("x-desc").value = ""; listarLanc();
+};
+
+let orcs = [];
+function mesAtual() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), f = x => x.toLocaleDateString("sv-SE");
+  return { ini: f(new Date(y, m, 1)), fim: f(new Date(y, m + 1, 0)), nome: d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) };
+}
+async function listarOrc() {
+  await carregarBase(); const mes = mesAtual(); $("o-mes").textContent = mes.nome;
+  const exp = cats.filter(c => c.category_type !== "income");
+  $("o-cat").innerHTML = ""; exp.forEach(c => { const o = el("option", c.name); o.value = c.id; $("o-cat").append(o); });
+  const [b, t] = await Promise.all([
+    sb.from("budgets").select("id,category_id,amount_cents").eq("family_id", GFF.familia).eq("period_start", mes.ini),
+    sb.from("transactions").select("category_id,amount_cents").eq("family_id", GFF.familia).eq("transaction_type", "expense").gte("transaction_date", mes.ini).lte("transaction_date", mes.fim)
+  ]);
+  const box = $("l-orc"); box.innerHTML = "";
+  if (b.error || t.error) { box.append(el("div", "Não foi possível carregar o orçamento.", "vazio")); return; }
+  orcs = b.data; const gasto = {}; t.data.forEach(x => gasto[x.category_id] = (gasto[x.category_id] || 0) + Number(x.amount_cents));
+  if (!orcs.length) box.append(el("div", "Nenhum limite definido para este mês. Defina o primeiro abaixo.", "vazio"));
+  orcs.forEach(o => {
+    const cat = cats.find(c => c.id === o.category_id), g = gasto[o.category_id] || 0, lim = Number(o.amount_cents), p = lim ? g / lim * 100 : (g ? 100 : 0);
+    const estado = p >= 100 ? "estourou" : p >= 80 ? "aviso" : "ok";
+    const d = el("div", null, "item orc " + estado), i = el("div"); i.style.flex = "1";
+    i.append(el("b", cat ? cat.name : "Categoria"), el("div", brl(g / 100) + " de " + brl(lim / 100) + " · " + Math.round(p) + "%" + (p >= 100 ? " — limite estourado" : p >= 80 ? " — atenção" : ""), "mut"));
+    const bar = el("div", null, "barra"), fill = el("div"); fill.style.width = Math.min(p, 100) + "%"; bar.append(fill); i.append(bar);
+    const x = el("button", "Remover"); x.setAttribute("aria-label", "Remover limite de " + (cat ? cat.name : "categoria"));
+    x.onclick = async () => { await sb.from("budgets").delete().eq("id", o.id); listarOrc(); };
+    d.append(i, x); box.append(d);
+  });
+}
+$("f-orc").onsubmit = async e => {
+  e.preventDefault(); const mes = mesAtual(), cid = $("o-cat").value, cat = cats.find(c => c.id === cid);
+  const cents = Math.round(Number($("o-valor").value) * 100), ex = orcs.find(o => o.category_id === cid);
+  const r = ex ? await sb.from("budgets").update({ amount_cents: cents }).eq("id", ex.id)
+    : await sb.from("budgets").insert({ family_id: GFF.familia, category_id: cid, name: cat.name, amount_cents: cents, period_start: mes.ini, period_end: mes.fim });
+  if (r.error) { console.error(r.error); return msgx("m-orc", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-orc", "Limite salvo.", true); $("o-valor").value = ""; listarOrc();
 };
 window.onEntrar = listarContas;

@@ -34,7 +34,7 @@
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
 <div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
-<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button></nav>
+<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
 <h2>Contas</h2><div id="lista"></div>
@@ -52,7 +52,15 @@
 <div class="linha"><div><label for="x-conta">Conta</label><select id="x-conta" required></select></div><div><label for="x-cat">Categoria</label><select id="x-cat" required></select></div></div>
 <label for="x-data">Data</label><input id="x-data" type="date" required>
 <button class="pri" type="submit">Lançar</button><div class="msg" id="m-lanc" role="alert"></div></form>
-<h2>Últimos lançamentos</h2><div id="l-lanc"></div></main></section>
+<h2>Últimos lançamentos</h2><div id="l-lanc"></div></main>
+<main id="mod-orc" hidden>
+<h2>Orçamento de <span id="o-mes"></span></h2>
+<div id="l-orc"></div>
+<form id="f-orc" class="cx" style="max-width:none;margin-top:16px"><h2>Definir limite mensal</h2>
+<label for="o-cat">Categoria de despesa</label><select id="o-cat" required></select>
+<label for="o-valor">Limite do mês (R$)</label><input id="o-valor" type="number" step="0.01" min="0" inputmode="decimal" required>
+<button class="pri" type="submit">Salvar limite</button><div class="msg" id="m-orc" role="alert"></div></form>
+</main></section>
 
 <dialog id="d-senha"><form id="f-alt"><h2>Alterar senha</h2>
 <label for="a-senha">Nova senha (mín. 8 caracteres)</label><input id="a-senha" type="password" autocomplete="new-password" minlength="8" required>

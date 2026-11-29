@@ -1,4 +1,6 @@
 # Histórico
+## v5
+- Orçamento mensal por categoria (tabela budgets), com barra e alertas a 80% e 100%.
 ## v4.3
 - Corrigido erro que impedia o app.js de rodar ($ declarado duas vezes).
 ## v4.2
