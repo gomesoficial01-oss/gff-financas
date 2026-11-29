@@ -1,5 +1,5 @@
-const V = "gff-v3";
-const ARQ = ["./", "index.html", "styles.css", "supabase.js", "auth.js", "app.js", "manifest.json", "assets/icon.svg"];
+const V = "gff-v4";
+const ARQ = ["./", "index.html", "styles.css", "supabase.js", "auth.js", "app.js", "manifest.json", "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(ARQ))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== V).map(n => caches.delete(n)))));
