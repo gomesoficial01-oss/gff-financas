@@ -1,4 +1,6 @@
 # Histórico
+## v4.3
+- Corrigido erro que impedia o app.js de rodar ($ declarado duas vezes).
 ## v4.2
 - Corrigido: aba Lançamentos estava aninhada em Contas. Ícones PNG movidos para a raiz.
 ## v4.1

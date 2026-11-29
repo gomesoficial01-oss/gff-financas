@@ -1,4 +1,3 @@
-const $ = id => document.getElementById(id);
 const brl = v => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const TIPOS = { cash: "Carteira", checking: "Conta corrente", savings: "Poupança", digital: "Conta digital", investment: "Investimento", other: "Outra" };
 const PADRAO = [["Moradia","expense"],["Mercado","expense"],["Transporte","expense"],["Saúde","expense"],["Educação","expense"],["Lazer","expense"],["Contas","expense"],["Outros","expense"],["Salário","income"],["Extras","income"],["Outras receitas","income"]];
