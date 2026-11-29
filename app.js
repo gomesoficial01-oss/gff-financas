@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -198,5 +198,94 @@ $("f-pagar").onsubmit = async e => {
   const r = await sb.from("recurring_bills").insert({ family_id: GFF.familia, name: $("p-nome").value.trim(), category_id: $("p-cat").value, amount_cents: Math.round(Number($("p-valor").value) * 100), due_day: Number($("p-dia").value), frequency: "monthly", active: true, start_date: $("p-inicio").value + "-01", installments: parc });
   if (r.error) { console.error(r.error); return msgx("m-pagar", "Não foi possível salvar: " + r.error.message); }
   msgx("m-pagar", "Conta cadastrada.", true); const m = $("p-inicio").value; e.target.reset(); $("p-inicio").value = m; $("p-parc-w").hidden = true; listarPagar();
+};
+
+const dt = s => new Date(s + "T00:00:00");
+function fatIni(c, d) { const y = d.getFullYear(), m = d.getMonth(), f = Math.min(c.closing_day, new Date(y, m + 1, 0).getDate()); return d.getDate() <= f ? new Date(y, m, 1) : new Date(y, m + 1, 1); }
+function fatVenc(c, ref) { const y = ref.getFullYear(), m = ref.getMonth() + (c.due_day > c.closing_day ? 0 : 1); return new Date(y, m, Math.min(c.due_day, new Date(y, m + 1, 0).getDate())); }
+const mesTxt = d => d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
+let kc = [], ki = [], kn = [], kp = [];
+async function listarCartoes() {
+  await carregarBase(); const f = GFF.familia;
+  const [c, i, n, p] = await Promise.all([
+    sb.from("credit_cards").select("id,name,issuer,credit_limit_cents,closing_day,due_day").eq("family_id", f).eq("active", true).order("created_at"),
+    sb.from("invoices").select("id,credit_card_id,reference_month,total_amount_cents,due_date,status").eq("family_id", f).order("reference_month"),
+    sb.from("installments").select("id,card_purchase_id,invoice_id,installment_number,amount_cents,status").eq("family_id", f).neq("status", "cancelled"),
+    sb.from("card_purchases").select("id,description,installment_count").eq("family_id", f)
+  ]);
+  const box = $("l-cartoes"); box.innerHTML = "";
+  if (c.error || i.error || n.error || p.error) { box.append(el("div", "Não foi possível carregar os cartões.", "vazio")); return; }
+  kc = c.data; ki = i.data; kn = n.data; kp = p.data;
+  const sc = $("k-conta").value; $("k-conta").innerHTML = ""; contas.forEach(x => { const o = el("option", x.name); o.value = x.id; $("k-conta").append(o); }); if (sc) $("k-conta").value = sc;
+  const s2 = $("k-cartao").value; $("k-cartao").innerHTML = ""; kc.forEach(x => { const o = el("option", x.name); o.value = x.id; $("k-cartao").append(o); }); if (s2) $("k-cartao").value = s2;
+  if (!$("k-cat").options.length) cats.filter(x => x.category_type !== "income").forEach(x => { const o = el("option", x.name); o.value = x.id; $("k-cat").append(o); });
+  if (!$("k-data").value) $("k-data").value = iso(new Date());
+  if (!kc.length) { box.append(el("div", "Nenhum cartão cadastrado. Cadastre o primeiro abaixo.", "vazio")); return; }
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  kc.forEach(card => {
+    const invs = ki.filter(x => x.credit_card_id === card.id), ids = new Set(invs.map(x => x.id));
+    const usado = kn.filter(x => ids.has(x.invoice_id) && x.status === "pending").reduce((s, x) => s + Number(x.amount_cents), 0);
+    const lim = Number(card.credit_limit_cents || 0), p = lim ? usado / lim * 100 : 0;
+    const w = el("div"), h = el("div", null, "item orc " + (p >= 100 ? "estourou" : p >= 80 ? "aviso" : "")), inf = el("div"); inf.style.flex = "1";
+    inf.append(el("b", card.name + (card.issuer ? " · " + card.issuer : "")), el("div", "Limite " + brl(lim / 100) + " · Usado " + brl(usado / 100) + " · Disponível " + brl((lim - usado) / 100), "mut"), el("div", "Fecha dia " + card.closing_day + " · Vence dia " + card.due_day, "mut"));
+    const bar = el("div", null, "barra"), fl = el("div"); fl.style.width = Math.min(p, 100) + "%"; bar.append(fl); inf.append(bar);
+    const rm = el("button", "Remover"); rm.setAttribute("aria-label", "Remover cartão " + card.name);
+    rm.onclick = async () => { if (confirm("Remover o cartão " + card.name + "? As faturas continuam salvas.")) { await sb.from("credit_cards").update({ active: false }).eq("id", card.id); listarCartoes(); } };
+    h.append(inf, rm); w.append(h);
+    invs.sort((x, y) => x.reference_month < y.reference_month ? -1 : 1).forEach(inv => {
+      const parc = kn.filter(x => x.invoice_id === inv.id), tot = parc.reduce((s, x) => s + Number(x.amount_cents), 0), pend = parc.filter(x => x.status === "pending").reduce((s, x) => s + Number(x.amount_cents), 0);
+      const ref = dt(inv.reference_month), venc = dt(inv.due_date), fecha = new Date(ref.getFullYear(), ref.getMonth(), Math.min(card.closing_day, new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate()));
+      const paga = inv.status === "paid", est = paga ? "Paga" : venc < hoje ? "Vencida" : hoje > fecha ? "Fechada" : "Aberta";
+      const fw = el("div"), it = el("div", null, "item " + (paga ? "paga" : venc < hoje ? "venc" : "")), ii = el("div"); ii.style.flex = "1";
+      ii.append(el("b", "Fatura " + mesTxt(ref)), el("div", brl(tot / 100) + " · vence " + venc.toLocaleDateString("pt-BR") + " · " + est, "mut"));
+      const det = el("div"); det.hidden = true; det.style.cssText = "padding:6px 14px 10px;margin:-4px 0 8px";
+      parc.forEach(x => { const pu = kp.find(q => q.id === x.card_purchase_id); det.append(el("div", (pu ? pu.description : "Compra") + " · " + x.installment_number + "/" + (pu ? pu.installment_count : "?") + " · " + brl(Number(x.amount_cents) / 100) + (x.status === "paid" ? " ✓" : ""), "mut")); });
+      if (!parc.length) det.append(el("div", "Sem parcelas.", "mut"));
+      const vb = el("button", "Ver"); vb.style.color = "var(--pri)"; vb.onclick = () => { det.hidden = !det.hidden; vb.textContent = det.hidden ? "Ver" : "Ocultar"; };
+      it.append(ii, vb);
+      if (!paga && pend > 0) { const pb = el("button", "Pagar"); pb.style.color = "var(--pri)"; pb.onclick = () => pagarFatura(inv, card, pend, mesTxt(ref)); it.append(pb); }
+      fw.append(it, det); w.append(fw);
+    });
+    box.append(w);
+  });
+}
+async function pagarFatura(inv, card, total, mes) {
+  if (!$("k-conta").value) return alert("Cadastre uma conta antes de pagar.");
+  if (!confirm("Pagar a fatura " + mes + " do " + card.name + " (" + brl(total / 100) + ")?")) return;
+  const cat = cats.find(c => c.name === "Outros" && c.category_type !== "income") || cats.find(c => c.category_type !== "income"), hoje = iso(new Date());
+  let r = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("k-conta").value, category_id: cat ? cat.id : null, transaction_type: "expense", amount_cents: total, description: "Fatura " + card.name + " " + mes, payment_method: "other", transaction_date: hoje });
+  if (r.error) { console.error(r.error); return alert("Não foi possível registrar: " + r.error.message); }
+  r = await sb.from("invoice_payments").insert({ family_id: GFF.familia, invoice_id: inv.id, account_id: $("k-conta").value, amount_cents: total, payment_date: hoje, created_by: GFF.userId });
+  if (r.error) { console.error(r.error); return alert("A despesa foi lançada, mas o pagamento da fatura falhou: " + r.error.message); }
+  await sb.from("installments").update({ status: "paid" }).eq("invoice_id", inv.id).eq("status", "pending");
+  await sb.from("invoices").update({ status: "paid" }).eq("id", inv.id);
+  listarCartoes();
+}
+$("f-cartao").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("credit_cards").insert({ family_id: GFF.familia, name: $("n-cnome").value.trim(), issuer: $("n-banco").value.trim() || null, credit_limit_cents: Math.round(Number($("n-limite").value) * 100), closing_day: Number($("n-fecha").value), due_day: Number($("n-venc").value), active: true });
+  if (r.error) { console.error(r.error); return msgx("m-cartao", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-cartao", "Cartão cadastrado.", true); e.target.reset(); listarCartoes();
+};
+$("f-compra").onsubmit = async e => {
+  e.preventDefault(); const m = $("m-compra"), card = kc.find(x => x.id === $("k-cartao").value);
+  if (!card) return msgx("m-compra", "Cadastre um cartão primeiro.");
+  const n = Number($("k-parc").value), total = Math.round(Number($("k-valor").value) * 100);
+  if (!Number.isInteger(n) || n < 1 || total < n) return msgx("m-compra", "Confira o valor e o número de parcelas.");
+  const ini = fatIni(card, dt($("k-data").value)), base = Math.floor(total / n), resto = total - base * n;
+  const refs = Array.from({ length: n }, (_, k) => new Date(ini.getFullYear(), ini.getMonth() + k, 1));
+  const ex = ki.filter(x => x.credit_card_id === card.id), falta = refs.filter(r => !ex.some(x => x.reference_month === iso(r)));
+  if (falta.length) {
+    const ri = await sb.from("invoices").insert(falta.map(r => ({ family_id: GFF.familia, credit_card_id: card.id, reference_month: iso(r), total_amount_cents: 0, due_date: iso(fatVenc(card, r)), status: "open" }))).select("id,credit_card_id,reference_month,total_amount_cents,due_date,status");
+    if (ri.error) { console.error(ri.error); return msgx("m-compra", "Não foi possível criar a fatura: " + ri.error.message); }
+    ex.push(...ri.data);
+  }
+  const pu = await sb.from("card_purchases").insert({ family_id: GFF.familia, credit_card_id: card.id, category_id: $("k-cat").value, description: $("k-desc").value.trim(), total_amount_cents: total, purchase_date: $("k-data").value, installment_count: n, created_by: GFF.userId }).select("id").single();
+  if (pu.error) { console.error(pu.error); return msgx("m-compra", "Não foi possível salvar a compra: " + pu.error.message); }
+  const parcelas = refs.map((r, k) => { const inv = ex.find(x => x.reference_month === iso(r)); return { family_id: GFF.familia, card_purchase_id: pu.data.id, invoice_id: inv.id, installment_number: k + 1, amount_cents: base + (k < resto ? 1 : 0), due_date: iso(fatVenc(card, r)), status: "pending" }; });
+  const pi = await sb.from("installments").insert(parcelas);
+  if (pi.error) { console.error(pi.error); await sb.from("card_purchases").delete().eq("id", pu.data.id); return msgx("m-compra", "Não foi possível criar as parcelas: " + pi.error.message); }
+  await Promise.all(refs.map((r, k) => { const inv = ex.find(x => x.reference_month === iso(r)); return sb.from("invoices").update({ total_amount_cents: Number(inv.total_amount_cents || 0) + parcelas[k].amount_cents }).eq("id", inv.id); }));
+  msgx("m-compra", "Compra lançada em " + n + (n === 1 ? " parcela." : " parcelas."), true); $("k-desc").value = ""; $("k-valor").value = ""; $("k-parc").value = "1"; listarCartoes();
 };
 window.onEntrar = listarContas;

@@ -1,4 +1,6 @@
 # Histórico
+## v7
+- Cartões de crédito: cartões, compras parceladas, faturas, limite e pagamento de fatura.
 ## v6.1
 - A pagar: calendário mensal, navegação entre meses, contas parceladas (start_date, installments).
 ## v6
