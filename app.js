@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar", "cartoes", "compras"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -393,5 +393,40 @@ $("f-estq").onsubmit = async e => {
   const r = await sb.from("inventory_items").insert({ family_id: GFF.familia, name: $("en-nome").value.trim(), quantity: Number($("en-qtd").value), ...($("en-un").value.trim() ? { unit: $("en-un").value.trim() } : {}), minimum_quantity: Number($("en-min").value), ...(id === "" ? {} : { ideal_quantity: Number(id) }) });
   if (r.error) { console.error(r.error); return msgx("m-estq", "Não foi possível salvar: " + r.error.message); }
   msgx("m-estq", "Item adicionado ao estoque.", true); e.target.reset(); $("en-qtd").value = "0"; $("en-min").value = "1"; listarCompras();
+};
+
+async function listarMetas() {
+  const box = $("l-metas"); box.innerHTML = "";
+  const r = await sb.from("goals").select("id,name,target_amount_cents,current_amount_cents,target_date").eq("family_id", GFF.familia).eq("active", true).order("target_date");
+  if (r.error) { console.error(r.error); box.append(el("div", "Não foi possível carregar as metas.", "vazio")); return; }
+  if (!r.data.length) box.append(el("div", "Nenhuma meta ainda. Crie a primeira abaixo.", "vazio"));
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  r.data.forEach(g => {
+    const alvo = Number(g.target_amount_cents), atual = Number(g.current_amount_cents || 0), p = alvo ? atual / alvo * 100 : 0, falta = Math.max(0, alvo - atual);
+    const pz = g.target_date ? dt(g.target_date) : null, meses = pz ? entre(new Date(hoje.getFullYear(), hoje.getMonth(), 1), new Date(pz.getFullYear(), pz.getMonth(), 1)) : null;
+    const info = p >= 100 ? "Meta atingida!" : !pz ? "" : pz < hoje ? "Prazo vencido" : "Guarde " + brl(falta / Math.max(1, meses) / 100) + " por mês até " + pz.toLocaleDateString("pt-BR");
+    const d = el("div", null, "item" + (p >= 100 ? " paga" : "")), i = el("div"); i.style.flex = "1";
+    i.append(el("b", g.name), el("div", brl(atual / 100) + " de " + brl(alvo / 100) + " · " + Math.round(p) + "%", "mut"));
+    if (info) i.append(el("div", info, "mut"));
+    const bar = el("div", null, "barra"), fl = el("div"); fl.style.width = Math.min(p, 100) + "%"; bar.append(fl); i.append(bar);
+    const a = el("button", "+ Guardar"), s = el("button", "− Retirar"); a.style.color = s.style.color = "var(--pri)";
+    const mexer = async sinal => {
+      const v = prompt(sinal > 0 ? "Quanto guardou? (R$)" : "Quanto retirou? (R$)"); if (v === null) return;
+      const c = Math.round(num(v) * 100); if (!(c > 0)) return alert("Valor inválido.");
+      const nv = Math.max(0, atual + sinal * c), u = await sb.from("goals").update({ current_amount_cents: nv }).eq("id", g.id);
+      if (u.error) { console.error(u.error); return alert("Não foi possível salvar: " + u.error.message); }
+      listarMetas();
+    };
+    a.onclick = () => mexer(1); s.onclick = () => mexer(-1);
+    const rm = el("button", "Remover"); rm.setAttribute("aria-label", "Remover meta " + g.name);
+    rm.onclick = async () => { if (confirm("Remover a meta " + g.name + "?")) { await sb.from("goals").update({ active: false }).eq("id", g.id); listarMetas(); } };
+    d.append(i, a, s, rm); box.append(d);
+  });
+}
+$("f-meta").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("goals").insert({ family_id: GFF.familia, name: $("g-nome").value.trim(), target_amount_cents: Math.round(Number($("g-alvo").value) * 100), current_amount_cents: Math.round(Number($("g-atual").value) * 100), target_date: $("g-prazo").value, active: true });
+  if (r.error) { console.error(r.error); return msgx("m-meta", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-meta", "Meta criada.", true); e.target.reset(); $("g-atual").value = "0"; listarMetas();
 };
 window.onEntrar = listarContas;

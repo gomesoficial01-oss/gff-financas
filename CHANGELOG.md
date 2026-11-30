@@ -1,4 +1,6 @@
 # Histórico
+## v9
+- Metas: progresso, guardar/retirar e valor mensal necessário.
 ## v8.1
 - Corrigido: campos opcionais vazios não são mais enviados como null (ideal_quantity, unit, etc.).
 ## v8
