@@ -1,4 +1,6 @@
 # Histórico
+## v10
+- Relatórios: resumo do mês, gráfico de 6 meses, despesas por categoria e exportação CSV.
 ## v9
 - Metas: progresso, guardar/retirar e valor mensal necessário.
 ## v8.1

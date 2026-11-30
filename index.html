@@ -34,7 +34,7 @@
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
 <div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
-<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button></nav>
+<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button><button type="button" data-mod="rel">Relatórios</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
 <h2>Contas</h2><div id="lista"></div>
@@ -122,6 +122,16 @@
 <div class="linha"><div><label for="g-alvo">Valor alvo (R$)</label><input id="g-alvo" type="number" step="0.01" min="0.01" inputmode="decimal" required></div><div><label for="g-atual">Já guardado (R$)</label><input id="g-atual" type="number" step="0.01" min="0" value="0" inputmode="decimal" required></div></div>
 <label for="g-prazo">Prazo</label><input id="g-prazo" type="date" required>
 <button class="pri" type="submit">Criar meta</button><div class="msg" id="m-meta" role="alert"></div></form>
+</main>
+<main id="mod-rel" hidden>
+<div style="display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px"><button type="button" id="r-ant" class="sec" aria-label="Mês anterior">◀</button><h2 style="text-align:center;margin:0;text-transform:capitalize"><span id="r-mes"></span></h2><button type="button" id="r-prox" class="sec" aria-label="Próximo mês">▶</button></div>
+<div id="r-res" style="margin-top:14px"></div>
+<h2 style="margin-top:20px">Últimos 6 meses</h2>
+<div id="r-graf"></div>
+<h2 style="margin-top:20px">Despesas por categoria</h2>
+<div id="r-cats"></div>
+<button type="button" id="r-csv" class="pri">Exportar o mês em CSV</button>
+<div class="msg" id="m-rel" role="alert"></div>
 </main></section>
 
 <dialog id="d-senha"><form id="f-alt"><h2>Alterar senha</h2>

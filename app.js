@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas", "rel"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas, rel: listarRel })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -428,5 +428,39 @@ $("f-meta").onsubmit = async e => {
   const r = await sb.from("goals").insert({ family_id: GFF.familia, name: $("g-nome").value.trim(), target_amount_cents: Math.round(Number($("g-alvo").value) * 100), current_amount_cents: Math.round(Number($("g-atual").value) * 100), target_date: $("g-prazo").value, active: true });
   if (r.error) { console.error(r.error); return msgx("m-meta", "Não foi possível salvar: " + r.error.message); }
   msgx("m-meta", "Meta criada.", true); e.target.reset(); $("g-atual").value = "0"; listarMetas();
+};
+
+let rmes = new Date(); rmes = new Date(rmes.getFullYear(), rmes.getMonth(), 1); let rtx = [];
+$("r-ant").onclick = () => { rmes = new Date(rmes.getFullYear(), rmes.getMonth() - 1, 1); listarRel(); };
+$("r-prox").onclick = () => { rmes = new Date(rmes.getFullYear(), rmes.getMonth() + 1, 1); listarRel(); };
+async function listarRel() {
+  await carregarBase();
+  $("r-mes").textContent = rmes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const ini6 = new Date(rmes.getFullYear(), rmes.getMonth() - 5, 1), fim = new Date(rmes.getFullYear(), rmes.getMonth() + 1, 0);
+  const r = await sb.from("transactions").select("transaction_date,transaction_type,amount_cents,category_id,account_id,description").eq("family_id", GFF.familia).gte("transaction_date", iso(ini6)).lte("transaction_date", iso(fim)).order("transaction_date").limit(5000);
+  const res = $("r-res"), gr = $("r-graf"), cs = $("r-cats"); res.innerHTML = ""; gr.innerHTML = ""; cs.innerHTML = "";
+  if (r.error) { res.append(el("div", "Não foi possível carregar o relatório.", "vazio")); return; }
+  rtx = r.data; const chave = d => d.slice(0, 7), mk = iso(rmes).slice(0, 7), soma = {};
+  rtx.forEach(t => { const k = chave(t.transaction_date), s = soma[k] || (soma[k] = { i: 0, e: 0 }), v = Number(t.amount_cents) / 100; if (t.transaction_type === "income") s.i += v; else if (t.transaction_type === "expense") s.e += v; });
+  const cur = soma[mk] || { i: 0, e: 0 };
+  [["Receitas", cur.i, "pos"], ["Despesas", cur.e, "neg"], ["Resultado do mês", cur.i - cur.e, cur.i - cur.e < 0 ? "neg" : "pos"]].forEach(([n, v, c]) => { const d = el("div", null, "item"); d.append(el("b", n), el("span", brl(v), "v " + c)); res.append(d); });
+  const meses = Array.from({ length: 6 }, (_, k) => new Date(rmes.getFullYear(), rmes.getMonth() - 5 + k, 1)), max = Math.max(1, ...meses.map(m => { const s = soma[iso(m).slice(0, 7)] || { i: 0, e: 0 }; return Math.max(s.i, s.e); }));
+  const g = el("div", null, "graf");
+  meses.forEach(m => { const s = soma[iso(m).slice(0, 7)] || { i: 0, e: 0 }, c = el("div", null, "gc"), b = el("div", null, "gb"), a1 = el("i"), a2 = el("i", null, "d");
+    a1.style.height = s.i / max * 100 + "%"; a2.style.height = s.e / max * 100 + "%"; a1.title = "Receitas " + brl(s.i); a2.title = "Despesas " + brl(s.e); b.append(a1, a2); c.append(b, el("span", m.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""))); g.append(c); });
+  gr.append(g, el("div", "Verde: receitas · Vermelho: despesas", "mut"));
+  const porCat = {}; rtx.filter(t => chave(t.transaction_date) === mk && t.transaction_type === "expense").forEach(t => { const k = t.category_id || "-"; porCat[k] = (porCat[k] || 0) + Number(t.amount_cents) / 100; });
+  const lista = Object.entries(porCat).sort((x, y) => y[1] - x[1]);
+  if (!lista.length) cs.append(el("div", "Nenhuma despesa neste mês.", "vazio"));
+  lista.forEach(([id, v]) => { const c = cats.find(x => x.id === id), p = cur.e ? v / cur.e * 100 : 0, d = el("div", null, "item"), i = el("div"); i.style.flex = "1";
+    i.append(el("b", c ? c.name : "Sem categoria"), el("div", brl(v) + " · " + Math.round(p) + "% das despesas", "mut")); const bar = el("div", null, "barra"), fl = el("div"); fl.style.width = p + "%"; bar.append(fl); i.append(bar); d.append(i); cs.append(d); });
+}
+$("r-csv").onclick = () => {
+  const mk = iso(rmes).slice(0, 7), q = s => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"', tp = { income: "Receita", expense: "Despesa", transfer: "Transferência" };
+  const linhas = rtx.filter(t => t.transaction_date.slice(0, 7) === mk).map(t => [t.transaction_date.split("-").reverse().join("/"), tp[t.transaction_type] || t.transaction_type, q(t.description), q((cats.find(c => c.id === t.category_id) || {}).name), q((contas.find(c => c.id === t.account_id) || {}).name), (Number(t.amount_cents) / 100).toFixed(2).replace(".", ",")].join(";"));
+  if (!linhas.length) return msgx("m-rel", "Não há lançamentos neste mês.");
+  const blob = new Blob(["\uFEFF" + ["Data;Tipo;Descrição;Categoria;Conta;Valor (R$)", ...linhas].join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "gff-" + mk + ".csv"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  msgx("m-rel", "Arquivo gerado: gff-" + mk + ".csv", true);
 };
 window.onEntrar = listarContas;
