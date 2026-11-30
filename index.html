@@ -43,7 +43,8 @@
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
 <div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
-<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button><button type="button" data-mod="rel">Relatórios</button><button type="button" data-mod="fam">Família</button></nav>
+<div id="faixa" class="faixa" hidden role="status"></div>
+<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="plano">Plano</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button><button type="button" data-mod="rel">Relatórios</button><button type="button" data-mod="fam">Família</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
 <h2>Contas</h2><div id="lista"></div>
@@ -152,6 +153,19 @@
 <label for="v-email">E-mail da pessoa</label><input id="v-email" type="email" required>
 <p class="mut">Se ela ainda não tem conta, peça para tocar em "Criar conta" na tela de entrada, com este mesmo e-mail.</p>
 <button class="pri" type="submit">Convidar</button><div class="msg" id="m-conv" role="alert"></div></form></div>
+</main>
+<main id="mod-plano" hidden>
+<div style="display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px"><button type="button" id="pg-ant" class="sec" aria-label="Mês anterior">◀</button><h2 style="text-align:center;margin:0;text-transform:capitalize"><span id="pg-mes"></span></h2><button type="button" id="pg-prox" class="sec" aria-label="Próximo mês">▶</button></div>
+<div id="pg-res" style="margin-top:14px"></div>
+<p class="mut" id="pg-aviso"></p>
+<div id="l-plano"></div>
+<div id="pg-admin" hidden>
+<button type="button" id="pg-modelo" class="sec" style="margin-top:8px">Aplicar modelo 50/30/20</button>
+<form id="f-grupo" class="cx" style="max-width:none;margin-top:16px"><h2 id="pg-titulo">Novo grupo</h2>
+<label for="pg-nome">Nome do grupo</label><input id="pg-nome" required maxlength="40">
+<label for="pg-pct">Porcentagem da renda (%)</label><input id="pg-pct" type="number" step="0.01" min="0.01" max="100" inputmode="decimal" required>
+<p class="mut" style="margin:14px 0 4px"><b>Categorias deste grupo</b></p><div id="pg-cats"></div>
+<button class="pri" type="submit">Salvar grupo</button><button class="lnk" type="button" id="pg-cancel" hidden>Cancelar edição</button><div class="msg" id="m-grupo" role="alert"></div></form></div>
 </main></section>
 
 <dialog id="d-ed-t"><form id="f-et"><h2>Editar lançamento</h2>

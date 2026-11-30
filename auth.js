@@ -15,14 +15,19 @@ const traduz = e => {
 window.GFF = { familia: null, papel: null, userId: null };
 let recuperando = false;
 
+const lerCache = () => { try { return JSON.parse(localStorage.getItem("gff_fam") || "null"); } catch { return null; } };
+function aplicar(c) {
+  GFF.userId = c.userId; GFF.familia = c.familia; GFF.papel = c.papel;
+  $("h-fam").textContent = c.nome; $("h-papel").textContent = c.papel === "owner" ? "Proprietário" : "Membro";
+}
 async function carregarFamilia(user) {
   const { data, error } = await sb.from("family_members")
     .select("role, family_id, families(name)").eq("user_id", user.id).order("created_at").limit(1).maybeSingle();
-  if (error || !data) return false;
-  GFF.userId = user.id; GFF.familia = data.family_id; GFF.papel = data.role;
-  $("h-fam").textContent = (data.families && data.families.name) || "Minha família";
-  $("h-papel").textContent = data.role === "owner" ? "Proprietário" : "Membro";
-  return true;
+  if (error) { const c = lerCache(); if (!c || c.userId !== user.id) return false; aplicar(c); return true; }
+  if (!data) return false;
+  const c = { userId: user.id, familia: data.family_id, papel: data.role, nome: (data.families && data.families.name) || "Minha família" };
+  try { localStorage.setItem("gff_fam", JSON.stringify(c)); } catch {}
+  aplicar(c); return true;
 }
 async function aceitarConvites(user) {
   const r = await sb.rpc("gff_accept_invites");
@@ -31,7 +36,11 @@ async function aceitarConvites(user) {
 async function iniciar() {
   const { data: { session } } = await sb.auth.getSession();
   if (recuperando) return mostrar("t-nova");
-  if (!session) return mostrar("t-login");
+  if (!session) {
+    const c = lerCache();
+    if (!navigator.onLine && c) { aplicar(c); mostrar("t-app"); window.onEntrar && window.onEntrar(); return; }
+    return mostrar("t-login");
+  }
   if (await carregarFamilia(session.user) || await aceitarConvites(session.user)) { mostrar("t-app"); window.onEntrar && window.onEntrar(); }
   else mostrar("t-sem");
 }
@@ -73,7 +82,7 @@ $("f-alt").onsubmit = async e => {
     msg("m-alt", "Senha alterada com sucesso.", "ok"); setTimeout(() => $("d-senha").close(), 1200);
   }
 };
-document.querySelectorAll(".sair").forEach(b => b.onclick = async () => { await sb.auth.signOut(); GFF.familia = null; });
+document.querySelectorAll(".sair").forEach(b => b.onclick = async () => { await sb.auth.signOut(); GFF.familia = null; Object.keys(localStorage).filter(k => k.startsWith("gff_")).forEach(k => localStorage.removeItem(k)); });
 $("b-criar").onclick = () => mostrar("t-criar");
 $("b-voltar2").onclick = () => mostrar("t-login");
 $("f-criar").onsubmit = async e => {

@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas", "rel", "fam"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas, rel: listarRel, fam: listarFamilia })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas", "rel", "fam", "plano"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas, rel: listarRel, fam: listarFamilia, plano: listarPlano })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -20,17 +20,24 @@ async function carregarBase() {
     c = await sb.from("categories").select("id,name,category_type").eq("family_id", GFF.familia).eq("active", true).order("name");
   }
   cats = c.error ? [] : c.data;
+  const ck = "gff_base_" + GFF.familia;
+  if (!a.error && !c.error) { try { localStorage.setItem(ck, JSON.stringify({ contas, cats })); } catch {} }
+  else { try { const k = JSON.parse(localStorage.getItem(ck) || "null"); if (k) { contas = k.contas; cats = k.cats; return true; } } catch {} }
   return !a.error;
 }
 async function movimentos() {
-  const { data } = await sb.from("transactions").select("account_id,transaction_type,amount_cents").eq("family_id", GFF.familia);
+  const { data, error } = await sb.from("transactions").select("account_id,transaction_type,amount_cents").eq("family_id", GFF.familia);
+  if (error) return null;
   const s = {}; (data || []).forEach(t => { s[t.account_id] = (s[t.account_id] || 0) + (t.transaction_type === "income" ? 1 : t.transaction_type === "expense" ? -1 : 0) * Number(t.amount_cents); });
   return s;
 }
 async function listarContas() {
   const ok = await carregarBase(); const box = $("lista"); box.innerHTML = "";
   if (!ok) { box.append(el("div", "Não foi possível carregar as contas.", "vazio")); return; }
-  const mov = await movimentos(); let total = 0;
+  let mov = await movimentos(); const sk = "gff_saldos_" + GFF.familia;
+  if (mov) { try { localStorage.setItem(sk, JSON.stringify(mov)); } catch {} }
+  else { try { mov = JSON.parse(localStorage.getItem(sk) || "{}"); } catch { mov = {}; } box.append(el("div", "Sem internet: saldos da última vez que o app abriu com conexão.", "vazio")); }
+  let total = 0;
   if (!contas.length) box.append(el("div", "Nenhuma conta ainda. Adicione a primeira abaixo.", "vazio"));
   contas.forEach(c => {
     const saldo = Number(c.initial_balance_cents) + (mov[c.id] || 0); total += saldo;
@@ -67,9 +74,17 @@ async function listarLanc() {
   await carregarBase(); preencherSelects();
   if (!$("x-data").value) $("x-data").value = new Date().toLocaleDateString("sv-SE");
   const ini = iso(lmes), fimL = iso(new Date(lmes.getFullYear(), lmes.getMonth() + 1, 0)); $("l-mes").textContent = lmes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-  const { data, error } = await sb.from("transactions").select("id,account_id,category_id,transaction_type,amount_cents,description,transaction_date").eq("family_id", GFF.familia).gte("transaction_date", ini).lte("transaction_date", fimL).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(100);
-  const box = $("l-lanc"); box.innerHTML = "";
+  let { data, error } = await sb.from("transactions").select("id,account_id,category_id,transaction_type,amount_cents,description,transaction_date").eq("family_id", GFF.familia).gte("transaction_date", ini).lte("transaction_date", fimL).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(100);
+  const box = $("l-lanc"); box.innerHTML = ""; const ck = "gff_lanc_" + GFF.familia + "_" + ini.slice(0, 7);
+  if (error) { try { const c = localStorage.getItem(ck); if (c) { data = JSON.parse(c); error = null; $("l-mes").textContent += " (dados salvos)"; } } catch {} }
+  else { try { localStorage.setItem(ck, JSON.stringify(data)); } catch {} }
   if (error) { box.append(el("div", "Não foi possível carregar os lançamentos.", "vazio")); return; }
+  (await filaAll().catch(() => [])).filter(q => q.payload.family_id === GFF.familia && q.payload.transaction_date >= ini && q.payload.transaction_date <= fimL).forEach(q => {
+    const d = el("div", null, "item prox"), i = el("div"); i.style.flex = "1";
+    i.append(el("b", q.payload.description), el("div", "Pendente de envio · " + brl(q.payload.amount_cents / 100) + (q.erro ? " · erro: " + q.erro : ""), "mut"));
+    const x = el("button", "Descartar"); x.onclick = async () => { if (confirm("Descartar este lançamento pendente?")) { await filaDel(q.id); faixa(); listarLanc(); } };
+    d.append(i, x); box.append(d);
+  });
   let rec = 0, des = 0;
   if (!data.length) box.append(el("div", "Nenhum lançamento neste mês.", "vazio"));
   data.forEach(t => {
@@ -89,9 +104,14 @@ async function listarLanc() {
 $("f-lanc").onsubmit = async e => {
   e.preventDefault();
   if (!$("x-conta").value || !$("x-cat").value) return msgx("m-lanc", "Cadastre uma conta antes de lançar.");
-  const { error } = await sb.from("transactions").insert({ family_id: GFF.familia, created_by: GFF.userId, account_id: $("x-conta").value, category_id: $("x-cat").value, transaction_type: $("x-tipo").value, amount_cents: Math.round(Number($("x-valor").value) * 100), description: $("x-desc").value.trim(), payment_method: "other", transaction_date: $("x-data").value });
-  if (error) { console.error(error); return msgx("m-lanc", "Não foi possível salvar: " + error.message); }
-  msgx("m-lanc", "Lançamento salvo.", true); $("x-valor").value = ""; $("x-desc").value = ""; listarLanc();
+  const payload = { id: crypto.randomUUID(), family_id: GFF.familia, created_by: GFF.userId, account_id: $("x-conta").value, category_id: $("x-cat").value, transaction_type: $("x-tipo").value, amount_cents: Math.round(Number($("x-valor").value) * 100), description: $("x-desc").value.trim(), payment_method: "other", transaction_date: $("x-data").value };
+  const r = navigator.onLine ? await sb.from("transactions").insert(payload) : { error: { message: "offline" } };
+  if (r.error && (!navigator.onLine || isNet(r.error))) {
+    await filaAdd({ id: payload.id, payload, criado: Date.now() });
+    msgx("m-lanc", "Sem internet: lançamento salvo no aparelho. Será enviado quando a conexão voltar.", true);
+  } else if (r.error) { console.error(r.error); return msgx("m-lanc", "Não foi possível salvar: " + r.error.message); }
+  else msgx("m-lanc", "Lançamento salvo.", true);
+  $("x-valor").value = ""; $("x-desc").value = ""; faixa(); listarLanc();
 };
 
 let orcs = [];
@@ -546,4 +566,96 @@ $("f-conv").onsubmit = async e => {
   if (r.error) return msgx("m-conv", r.error.message);
   msgx("m-conv", r.data === "added" ? "Essa pessoa já tinha conta e foi adicionada à família." : "Convite criado. Peça para a pessoa tocar em Criar conta e usar este e-mail.", true); e.target.reset(); listarFamilia();
 };
-window.onEntrar = listarContas;
+
+const isNet = er => /fetch|network|failed|offline/i.test((er && er.message) || "");
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open("gff", 1); r.onupgradeneeded = () => r.result.createObjectStore("fila", { keyPath: "id" }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+async function filaOp(modo, fn) { const db = await idb(); return new Promise((ok, no) => { const tx = db.transaction("fila", modo), rq = fn(tx.objectStore("fila")); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = () => no(tx.error); }); }
+const filaAdd = it => filaOp("readwrite", s => s.put(it)), filaAll = () => filaOp("readonly", s => s.getAll()), filaDel = id => filaOp("readwrite", s => s.delete(id));
+async function faixa(msg) {
+  const n = (await filaAll().catch(() => [])).filter(x => x.payload.family_id === GFF.familia).length;
+  const t = [navigator.onLine ? "" : "Sem internet", n ? n + (n === 1 ? " lançamento pendente de envio" : " lançamentos pendentes de envio") : "", msg || ""].filter(Boolean).join(" · ");
+  $("faixa").textContent = t; $("faixa").hidden = !t;
+}
+let sincronizando = false;
+async function sincronizar() {
+  if (sincronizando || !navigator.onLine || !GFF.familia) return; sincronizando = true;
+  try {
+    const itens = (await filaAll().catch(() => [])).filter(x => x.payload.family_id === GFF.familia); let ok = 0;
+    for (const it of itens) {
+      const r = await sb.from("transactions").insert(it.payload);
+      if (!r.error || r.error.code === "23505") { await filaDel(it.id); ok++; }
+      else if (isNet(r.error)) break;
+      else { console.error(r.error); await filaAdd({ ...it, erro: r.error.message }); }
+    }
+    await faixa(ok ? ok + (ok === 1 ? " lançamento enviado" : " lançamentos enviados") : "");
+    if (ok) { setTimeout(() => faixa(), 5000); const m = document.querySelector("nav button[aria-current=true]"); if (m) m.click(); }
+  } finally { sincronizando = false; }
+}
+addEventListener("offline", () => faixa());
+addEventListener("online", () => { faixa(); sincronizar(); });
+
+let pgm = new Date(); pgm = new Date(pgm.getFullYear(), pgm.getMonth(), 1); let pgs = [], pgEdit = null;
+$("pg-ant").onclick = () => { pgm = new Date(pgm.getFullYear(), pgm.getMonth() - 1, 1); listarPlano(); };
+$("pg-prox").onclick = () => { pgm = new Date(pgm.getFullYear(), pgm.getMonth() + 1, 1); listarPlano(); };
+function checksCats(sel) {
+  const box = $("pg-cats"); box.innerHTML = "";
+  cats.filter(c => c.category_type !== "income").forEach(c => { const l = el("label"), i = document.createElement("input"); i.type = "checkbox"; i.value = c.id; i.checked = sel.includes(c.id); l.append(i, el("span", c.name)); box.append(l); });
+}
+function limparGrupo() { pgEdit = null; $("f-grupo").reset(); $("pg-titulo").textContent = "Novo grupo"; $("pg-cancel").hidden = true; checksCats([]); }
+$("pg-cancel").onclick = limparGrupo;
+async function listarPlano() {
+  await carregarBase(); const dono = GFF.papel === "owner"; $("pg-admin").hidden = !dono;
+  $("pg-mes").textContent = pgm.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const ini = iso(pgm), fim = iso(new Date(pgm.getFullYear(), pgm.getMonth() + 1, 0));
+  const [g, t] = await Promise.all([
+    sb.from("plan_groups").select("id,name,percent,category_ids,sort_order").eq("family_id", GFF.familia).order("sort_order").order("created_at"),
+    sb.from("transactions").select("transaction_type,amount_cents,category_id").eq("family_id", GFF.familia).gte("transaction_date", ini).lte("transaction_date", fim).limit(5000)
+  ]);
+  const box = $("l-plano"), res = $("pg-res"); box.innerHTML = ""; res.innerHTML = ""; $("pg-aviso").textContent = "";
+  if (g.error || t.error) { box.append(el("div", "Não foi possível carregar o plano. Se o erro persistir, rode o SQL de supabase/003_plano.sql.", "vazio")); return; }
+  pgs = g.data; let renda = 0; const porCat = {};
+  t.data.forEach(x => { const v = Number(x.amount_cents) / 100; if (x.transaction_type === "income") renda += v; else if (x.transaction_type === "expense") porCat[x.category_id] = (porCat[x.category_id] || 0) + v; });
+  const r = el("div", null, "item"); r.append(el("div", "Renda do mês (soma das receitas)"), el("span", brl(renda), "v pos")); res.append(r);
+  const soma = pgs.reduce((s, x) => s + Number(x.percent), 0), usadas = new Set();
+  if (pgs.length && Math.abs(soma - 100) > 0.001) $("pg-aviso").textContent = "As porcentagens somam " + soma.toFixed(2).replace(".", ",").replace(",00", "") + "% (o ideal é 100%).";
+  if (!pgs.length) box.append(el("div", dono ? "Nenhum grupo ainda. Aplique o modelo 50/30/20 ou crie o primeiro abaixo." : "O proprietário ainda não definiu o plano.", "vazio"));
+  pgs.forEach(x => {
+    (x.category_ids || []).forEach(id => usadas.add(id));
+    const alvo = renda * Number(x.percent) / 100, gasto = (x.category_ids || []).reduce((s, id) => s + (porCat[id] || 0), 0), p = alvo ? gasto / alvo * 100 : (gasto ? 100 : 0);
+    const d = el("div", null, "item orc " + (p >= 100 ? "estourou" : p >= 80 ? "aviso" : "")), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.name + " · " + Number(x.percent).toString().replace(".", ",") + "%"), el("div", brl(gasto) + " de " + brl(alvo) + " · " + Math.round(p) + "%" + (p >= 100 ? " — limite estourado" : p >= 80 ? " — atenção" : ""), "mut"));
+    const nomes = (x.category_ids || []).map(id => (cats.find(c => c.id === id) || {}).name).filter(Boolean);
+    i.append(el("div", nomes.length ? nomes.join(", ") : "Sem categorias neste grupo", "mut"));
+    const bar = el("div", null, "barra"), fl = el("div"); fl.style.width = Math.min(p, 100) + "%"; bar.append(fl); i.append(bar); d.append(i);
+    if (dono) {
+      const ed = el("button", "Editar"); ed.style.color = "var(--pri)"; ed.onclick = () => { pgEdit = x.id; $("pg-nome").value = x.name; $("pg-pct").value = x.percent; $("pg-titulo").textContent = "Editar grupo"; $("pg-cancel").hidden = false; checksCats(x.category_ids || []); msgx("m-grupo", ""); $("f-grupo").scrollIntoView({ behavior: "smooth" }); };
+      const rm = el("button", "Excluir"); rm.setAttribute("aria-label", "Excluir grupo " + x.name); rm.onclick = async () => { if (confirm("Excluir o grupo " + x.name + "?")) { await sb.from("plan_groups").delete().eq("id", x.id); listarPlano(); } };
+      d.append(ed, rm);
+    }
+    box.append(d);
+  });
+  const fora = Object.entries(porCat).filter(([id]) => !usadas.has(id)).reduce((s, [, v]) => s + v, 0);
+  if (pgs.length && fora > 0) { const f = el("div", null, "item"); f.append(el("div", "Despesas fora do plano (categorias sem grupo)"), el("span", brl(fora), "v neg")); box.append(f); }
+  if (dono && !pgEdit) checksCats([]);
+}
+$("f-grupo").onsubmit = async e => {
+  e.preventDefault();
+  const ids = [...document.querySelectorAll("#pg-cats input:checked")].map(x => x.value), body = { name: $("pg-nome").value.trim(), percent: Number($("pg-pct").value), category_ids: ids };
+  const r = pgEdit ? await sb.from("plan_groups").update(body).eq("id", pgEdit) : await sb.from("plan_groups").insert({ ...body, family_id: GFF.familia, sort_order: pgs.length });
+  if (r.error) { console.error(r.error); return msgx("m-grupo", "Não foi possível salvar: " + r.error.message); }
+  await Promise.all(pgs.filter(x => x.id !== pgEdit && (x.category_ids || []).some(id => ids.includes(id))).map(x => sb.from("plan_groups").update({ category_ids: x.category_ids.filter(id => !ids.includes(id)) }).eq("id", x.id)));
+  limparGrupo(); msgx("m-grupo", "Grupo salvo.", true); listarPlano();
+};
+$("pg-modelo").onclick = async () => {
+  if (pgs.length && !confirm("Substituir os grupos atuais pelo modelo 50/30/20?")) return;
+  const ids = nomes => cats.filter(c => c.category_type !== "income" && nomes.includes(c.name)).map(c => c.id);
+  let r = await sb.from("plan_groups").delete().eq("family_id", GFF.familia);
+  if (r.error) { console.error(r.error); return alert("Não foi possível aplicar: " + r.error.message); }
+  r = await sb.from("plan_groups").insert([
+    { family_id: GFF.familia, name: "Necessidades", percent: 50, sort_order: 0, category_ids: ids(["Moradia", "Mercado", "Transporte", "Saúde", "Educação", "Contas"]) },
+    { family_id: GFF.familia, name: "Desejos", percent: 30, sort_order: 1, category_ids: ids(["Lazer", "Outros"]) },
+    { family_id: GFF.familia, name: "Poupança e metas", percent: 20, sort_order: 2, category_ids: [] }]);
+  if (r.error) { console.error(r.error); return alert("Não foi possível aplicar: " + r.error.message); }
+  limparGrupo(); listarPlano();
+};
+window.onEntrar = () => { listarContas(); faixa(); sincronizar(); };

@@ -1,4 +1,8 @@
 # Histórico
+## v13
+- Plano por porcentagem (50/30/20): grupos, categorias por grupo, renda = soma das receitas (supabase/003_plano.sql).
+## v12
+- Offline: app abre sem internet, lançamentos ficam na fila (IndexedDB) e sincronizam ao voltar; dados salvos de contas e lançamentos.
 ## v11
 - Família: convidar, aceitar convite ao entrar, remover membros (supabase/002_familia.sql); criar conta.
 - Editar lançamentos, navegar entre meses em Lançamentos; editar e excluir compras no cartão.
