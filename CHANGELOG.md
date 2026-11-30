@@ -1,4 +1,7 @@
 # Histórico
+## v11
+- Família: convidar, aceitar convite ao entrar, remover membros (supabase/002_familia.sql); criar conta.
+- Editar lançamentos, navegar entre meses em Lançamentos; editar e excluir compras no cartão.
 ## v10
 - Relatórios: resumo do mês, gráfico de 6 meses, despesas por categoria e exportação CSV.
 ## v9

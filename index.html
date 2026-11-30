@@ -10,7 +10,7 @@
 <label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" required>
 <label for="l-senha">Senha</label><input id="l-senha" type="password" autocomplete="current-password" required>
 <button class="pri" type="submit">Entrar</button>
-<button class="lnk" type="button" id="b-esqueci">Esqueci a senha</button>
+<button class="lnk" type="button" id="b-esqueci">Esqueci a senha</button><br><button class="lnk" type="button" id="b-criar">Criar conta (convidados)</button>
 <div class="msg" id="m-login" role="alert"></div></form></section>
 
 <section id="t-esqueci" class="tela" hidden><form class="cx" id="f-esqueci">
@@ -19,6 +19,15 @@
 <button class="pri" type="submit">Enviar link</button>
 <button class="lnk" type="button" id="b-voltar">Voltar ao login</button>
 <div class="msg" id="m-esqueci" role="alert"></div></form></section>
+
+<section id="t-criar" class="tela" hidden><form class="cx" id="f-criar">
+<h1>Criar conta</h1><p class="mut">Use o mesmo e-mail que recebeu o convite do proprietário.</p>
+<label for="c-email">E-mail</label><input id="c-email" type="email" autocomplete="username" required>
+<label for="c-senha1">Senha (mín. 8 caracteres)</label><input id="c-senha1" type="password" autocomplete="new-password" minlength="8" required>
+<label for="c-senha2">Repita a senha</label><input id="c-senha2" type="password" autocomplete="new-password" minlength="8" required>
+<button class="pri" type="submit">Criar conta</button>
+<button class="lnk" type="button" id="b-voltar2">Voltar ao login</button>
+<div class="msg" id="m-criar" role="alert"></div></form></section>
 
 <section id="t-nova" class="tela" hidden><form class="cx" id="f-nova">
 <h1>Definir nova senha</h1>
@@ -34,7 +43,7 @@
 <section id="t-app" hidden>
 <header class="top"><div><b id="h-fam">Família</b><small id="h-papel"></small></div>
 <div><button type="button" id="b-instalar" hidden>Instalar app</button> <button type="button" id="b-alterar">Alterar senha</button> <button type="button" class="sair">Sair</button></div></header>
-<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button><button type="button" data-mod="rel">Relatórios</button></nav>
+<nav aria-label="Módulos"><button type="button" data-mod="contas" aria-current="true">Contas</button><button type="button" data-mod="lanc">Lançamentos</button><button type="button" data-mod="orc">Orçamento</button><button type="button" data-mod="pagar">A pagar</button><button type="button" data-mod="cartoes">Cartões</button><button type="button" data-mod="compras">Compras</button><button type="button" data-mod="metas">Metas</button><button type="button" data-mod="rel">Relatórios</button><button type="button" data-mod="fam">Família</button></nav>
 <main id="mod-contas">
 <p class="mut">Saldo total</p><p class="total" id="total">R$ 0,00</p>
 <h2>Contas</h2><div id="lista"></div>
@@ -45,6 +54,7 @@
 <button class="pri" type="submit">Adicionar conta</button><div class="msg" id="m-conta" role="alert"></div></form>
 </main>
 <main id="mod-lanc" hidden>
+<div style="display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-bottom:12px"><button type="button" id="l-ant" class="sec" aria-label="Mês anterior">◀</button><h2 style="text-align:center;margin:0;text-transform:capitalize"><span id="l-mes"></span></h2><button type="button" id="l-prox" class="sec" aria-label="Próximo mês">▶</button></div>
 <div class="linha"><div class="item" style="display:block"><span class="mut">Receitas do mês</span><div class="v" id="r-rec">R$ 0,00</div></div><div class="item" style="display:block"><span class="mut">Despesas do mês</span><div class="v neg" id="r-des">R$ 0,00</div></div></div>
 <form id="f-lanc" class="cx" style="max-width:none;margin:16px 0"><h2>Novo lançamento</h2>
 <div class="linha"><div><label for="x-tipo">Tipo</label><select id="x-tipo"><option value="expense">Despesa</option><option value="income">Receita</option></select></div><div><label for="x-valor">Valor (R$)</label><input id="x-valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div></div>
@@ -52,7 +62,7 @@
 <div class="linha"><div><label for="x-conta">Conta</label><select id="x-conta" required></select></div><div><label for="x-cat">Categoria</label><select id="x-cat" required></select></div></div>
 <label for="x-data">Data</label><input id="x-data" type="date" required>
 <button class="pri" type="submit">Lançar</button><div class="msg" id="m-lanc" role="alert"></div></form>
-<h2>Últimos lançamentos</h2><div id="l-lanc"></div></main>
+<h2>Lançamentos do mês</h2><div id="l-lanc"></div></main>
 <main id="mod-orc" hidden>
 <h2>Orçamento de <span id="o-mes"></span></h2>
 <div id="l-orc"></div>
@@ -132,7 +142,30 @@
 <div id="r-cats"></div>
 <button type="button" id="r-csv" class="pri">Exportar o mês em CSV</button>
 <div class="msg" id="m-rel" role="alert"></div>
+</main>
+<main id="mod-fam" hidden>
+<h2>Membros da família</h2>
+<div id="l-fam"></div>
+<div id="fam-conv" hidden>
+<h2 style="margin-top:24px">Convites pendentes</h2><div id="l-conv"></div>
+<form id="f-conv" class="cx" style="max-width:none;margin-top:16px"><h2>Convidar pessoa</h2>
+<label for="v-email">E-mail da pessoa</label><input id="v-email" type="email" required>
+<p class="mut">Se ela ainda não tem conta, peça para tocar em "Criar conta" na tela de entrada, com este mesmo e-mail.</p>
+<button class="pri" type="submit">Convidar</button><div class="msg" id="m-conv" role="alert"></div></form></div>
 </main></section>
+
+<dialog id="d-ed-t"><form id="f-et"><h2>Editar lançamento</h2>
+<div class="linha"><div><label for="et-tipo">Tipo</label><select id="et-tipo"><option value="expense">Despesa</option><option value="income">Receita</option></select></div><div><label for="et-valor">Valor (R$)</label><input id="et-valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div></div>
+<label for="et-desc">Descrição</label><input id="et-desc" required maxlength="80">
+<div class="linha"><div><label for="et-conta">Conta</label><select id="et-conta" required></select></div><div><label for="et-cat">Categoria</label><select id="et-cat" required></select></div></div>
+<label for="et-data">Data</label><input id="et-data" type="date" required>
+<button class="pri" type="submit">Salvar</button><button class="lnk" type="button" id="et-cancel">Cancelar</button><div class="msg" id="m-et" role="alert"></div></form></dialog>
+
+<dialog id="d-ed-c"><form id="f-ec"><h2>Editar compra</h2>
+<label for="ec-desc">Descrição</label><input id="ec-desc" required maxlength="80">
+<label for="ec-cat">Categoria</label><select id="ec-cat" required></select>
+<p class="mut">Para mudar valor ou parcelas, exclua a compra e lance de novo.</p>
+<button class="pri" type="submit">Salvar</button><button class="lnk" type="button" id="ec-cancel">Cancelar</button><div class="msg" id="m-ec" role="alert"></div></form></dialog>
 
 <dialog id="d-senha"><form id="f-alt"><h2>Alterar senha</h2>
 <label for="a-senha">Nova senha (mín. 8 caracteres)</label><input id="a-senha" type="password" autocomplete="new-password" minlength="8" required>

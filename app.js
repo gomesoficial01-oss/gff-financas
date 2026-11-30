@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas", "rel"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas, rel: listarRel })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes", "compras", "metas", "rel", "fam"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras, metas: listarMetas, rel: listarRel, fam: listarFamilia })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -66,8 +66,8 @@ $("x-tipo").onchange = preencherSelects;
 async function listarLanc() {
   await carregarBase(); preencherSelects();
   if (!$("x-data").value) $("x-data").value = new Date().toLocaleDateString("sv-SE");
-  const ini = new Date().toLocaleDateString("sv-SE").slice(0, 8) + "01";
-  const { data, error } = await sb.from("transactions").select("id,account_id,category_id,transaction_type,amount_cents,description,transaction_date").eq("family_id", GFF.familia).gte("transaction_date", ini).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(100);
+  const ini = iso(lmes), fimL = iso(new Date(lmes.getFullYear(), lmes.getMonth() + 1, 0)); $("l-mes").textContent = lmes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const { data, error } = await sb.from("transactions").select("id,account_id,category_id,transaction_type,amount_cents,description,transaction_date").eq("family_id", GFF.familia).gte("transaction_date", ini).lte("transaction_date", fimL).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(100);
   const box = $("l-lanc"); box.innerHTML = "";
   if (error) { box.append(el("div", "Não foi possível carregar os lançamentos.", "vazio")); return; }
   let rec = 0, des = 0;
@@ -81,7 +81,8 @@ async function listarLanc() {
     const r = el("div"); r.append(el("span", (inc ? "+ " : "− ") + brl(v), "v" + (inc ? " pos" : " neg")));
     const x = el("button", "Excluir"); x.setAttribute("aria-label", "Excluir lançamento " + t.description);
     x.onclick = async () => { if (confirm("Excluir este lançamento?")) { await sb.from("transactions").delete().eq("id", t.id); listarLanc(); } };
-    d.append(i, r, x); box.append(d);
+    const ed = el("button", "Editar"); ed.style.color = "var(--pri)"; ed.onclick = () => editarLanc(t);
+    d.append(i, r, ed, x); box.append(d);
   });
   $("r-rec").textContent = brl(rec); $("r-des").textContent = brl(des);
 }
@@ -211,7 +212,7 @@ async function listarCartoes() {
     sb.from("credit_cards").select("id,name,issuer,credit_limit_cents,closing_day,due_day").eq("family_id", f).eq("active", true).order("created_at"),
     sb.from("invoices").select("id,credit_card_id,reference_month,total_amount_cents,due_date,status").eq("family_id", f).order("reference_month"),
     sb.from("installments").select("id,card_purchase_id,invoice_id,installment_number,amount_cents,status").eq("family_id", f).neq("status", "cancelled"),
-    sb.from("card_purchases").select("id,description,installment_count").eq("family_id", f)
+    sb.from("card_purchases").select("id,credit_card_id,category_id,description,total_amount_cents,purchase_date,installment_count").eq("family_id", f)
   ]);
   const box = $("l-cartoes"); box.innerHTML = "";
   if (c.error || i.error || n.error || p.error) { box.append(el("div", "Não foi possível carregar os cartões.", "vazio")); return; }
@@ -245,6 +246,15 @@ async function listarCartoes() {
       it.append(ii, vb);
       if (!paga && pend > 0) { const pb = el("button", "Pagar"); pb.style.color = "var(--pri)"; pb.onclick = () => pagarFatura(inv, card, pend, mesTxt(ref)); it.append(pb); }
       fw.append(it, det); w.append(fw);
+    });
+    const cp = kp.filter(q => q.credit_card_id === card.id);
+    if (cp.length) w.append(el("div", "Compras deste cartão", "mut"));
+    cp.forEach(q => {
+      const d = el("div", null, "item"), i = el("div"); i.style.flex = "1";
+      i.append(el("b", q.description), el("div", q.installment_count + "x · total " + brl(Number(q.total_amount_cents) / 100) + (q.purchase_date ? " · " + dt(String(q.purchase_date).slice(0, 10)).toLocaleDateString("pt-BR") : ""), "mut"));
+      const ed = el("button", "Editar"); ed.style.color = "var(--pri)"; ed.onclick = () => editarCompra(q);
+      const ex = el("button", "Excluir"); ex.setAttribute("aria-label", "Excluir compra " + q.description); ex.onclick = () => excluirCompra(q);
+      d.append(i, ed, ex); w.append(d);
     });
     box.append(w);
   });
@@ -462,5 +472,78 @@ $("r-csv").onclick = () => {
   const blob = new Blob(["\uFEFF" + ["Data;Tipo;Descrição;Categoria;Conta;Valor (R$)", ...linhas].join("\r\n")], { type: "text/csv;charset=utf-8" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "gff-" + mk + ".csv"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   msgx("m-rel", "Arquivo gerado: gff-" + mk + ".csv", true);
+};
+
+let lmes = new Date(); lmes = new Date(lmes.getFullYear(), lmes.getMonth(), 1); let etId = null, ecId = null;
+$("l-ant").onclick = () => { lmes = new Date(lmes.getFullYear(), lmes.getMonth() - 1, 1); listarLanc(); };
+$("l-prox").onclick = () => { lmes = new Date(lmes.getFullYear(), lmes.getMonth() + 1, 1); listarLanc(); };
+function etCats(sel) {
+  $("et-cat").innerHTML = ""; cats.filter(c => c.category_type === $("et-tipo").value || c.category_type === "both").forEach(c => { const o = el("option", c.name); o.value = c.id; $("et-cat").append(o); });
+  if (sel) $("et-cat").value = sel;
+}
+$("et-tipo").onchange = () => etCats();
+function editarLanc(t) {
+  etId = t.id; $("et-tipo").value = t.transaction_type === "income" ? "income" : "expense"; $("et-valor").value = (Number(t.amount_cents) / 100).toFixed(2); $("et-desc").value = t.description;
+  $("et-conta").innerHTML = ""; contas.forEach(c => { const o = el("option", c.name); o.value = c.id; $("et-conta").append(o); }); $("et-conta").value = t.account_id;
+  etCats(t.category_id); $("et-data").value = t.transaction_date; msgx("m-et", ""); $("d-ed-t").showModal();
+}
+$("et-cancel").onclick = () => $("d-ed-t").close();
+$("f-et").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("transactions").update({ transaction_type: $("et-tipo").value, amount_cents: Math.round(Number($("et-valor").value) * 100), description: $("et-desc").value.trim(), account_id: $("et-conta").value, category_id: $("et-cat").value, transaction_date: $("et-data").value }).eq("id", etId);
+  if (r.error) { console.error(r.error); return msgx("m-et", "Não foi possível salvar: " + r.error.message); }
+  $("d-ed-t").close(); listarLanc();
+};
+function editarCompra(q) {
+  ecId = q.id; $("ec-desc").value = q.description; $("ec-cat").innerHTML = "";
+  cats.filter(c => c.category_type !== "income").forEach(c => { const o = el("option", c.name); o.value = c.id; $("ec-cat").append(o); });
+  if (q.category_id) $("ec-cat").value = q.category_id; msgx("m-ec", ""); $("d-ed-c").showModal();
+}
+$("ec-cancel").onclick = () => $("d-ed-c").close();
+$("f-ec").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("card_purchases").update({ description: $("ec-desc").value.trim(), category_id: $("ec-cat").value }).eq("id", ecId);
+  if (r.error) { console.error(r.error); return msgx("m-ec", "Não foi possível salvar: " + r.error.message); }
+  $("d-ed-c").close(); listarCartoes();
+};
+async function excluirCompra(q) {
+  const ins = kn.filter(x => x.card_purchase_id === q.id);
+  if (ins.some(x => x.status === "paid")) return alert("Esta compra tem parcelas já pagas e não pode ser excluída.");
+  if (!confirm("Excluir a compra " + q.description + " e todas as suas parcelas?")) return;
+  let r = await sb.from("installments").delete().eq("card_purchase_id", q.id);
+  if (r.error) { console.error(r.error); return alert("Não foi possível excluir as parcelas: " + r.error.message); }
+  r = await sb.from("card_purchases").delete().eq("id", q.id);
+  if (r.error) { console.error(r.error); return alert("Não foi possível excluir a compra: " + r.error.message); }
+  await Promise.all([...new Set(ins.map(x => x.invoice_id))].map(id => sb.from("invoices").update({ total_amount_cents: kn.filter(x => x.invoice_id === id && x.card_purchase_id !== q.id).reduce((s, x) => s + Number(x.amount_cents), 0) }).eq("id", id)));
+  listarCartoes();
+}
+async function listarFamilia() {
+  const box = $("l-fam"); box.innerHTML = ""; const dono = GFF.papel === "owner"; $("fam-conv").hidden = !dono;
+  const m = await sb.rpc("gff_list_members");
+  if (m.error) { console.error(m.error); box.append(el("div", "Não foi possível carregar os membros. Rode o SQL de supabase/002_familia.sql no Supabase.", "vazio")); return; }
+  m.data.forEach(x => {
+    const d = el("div", null, "item"), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.email || "Sem e-mail"), el("div", (x.role === "owner" ? "Proprietário" : "Membro") + (x.user_id === GFF.userId ? " · você" : ""), "mut")); d.append(i);
+    if (dono && x.role !== "owner") {
+      const rm = el("button", "Remover"); rm.setAttribute("aria-label", "Remover " + x.email);
+      rm.onclick = async () => { if (!confirm("Remover " + x.email + " da família? A pessoa perde o acesso aos dados.")) return; const r = await sb.rpc("gff_remove_member", { p_id: x.id }); if (r.error) alert(r.error.message); listarFamilia(); };
+      d.append(rm);
+    }
+    box.append(d);
+  });
+  if (!dono) return;
+  const cv = $("l-conv"); cv.innerHTML = ""; const c = await sb.rpc("gff_list_invites");
+  if (c.error) { cv.append(el("div", "Não foi possível carregar os convites.", "vazio")); return; }
+  if (!c.data.length) cv.append(el("div", "Nenhum convite pendente.", "vazio"));
+  c.data.forEach(x => {
+    const d = el("div", null, "item"), i = el("div"); i.style.flex = "1"; i.append(el("b", x.email), el("div", "Aguardando a pessoa criar a conta", "mut"));
+    const cb = el("button", "Cancelar"); cb.onclick = async () => { const r = await sb.rpc("gff_cancel_invite", { p_id: x.id }); if (r.error) alert(r.error.message); listarFamilia(); };
+    d.append(i, cb); cv.append(d);
+  });
+}
+$("f-conv").onsubmit = async e => {
+  e.preventDefault(); const r = await sb.rpc("gff_invite", { p_email: $("v-email").value });
+  if (r.error) return msgx("m-conv", r.error.message);
+  msgx("m-conv", r.data === "added" ? "Essa pessoa já tinha conta e foi adicionada à família." : "Convite criado. Peça para a pessoa tocar em Criar conta e usar este e-mail.", true); e.target.reset(); listarFamilia();
 };
 window.onEntrar = listarContas;
