@@ -1,4 +1,6 @@
 # Histórico
+## v8
+- Compras: listas, preço real, estoque doméstico com mínimo, entradas/saídas e reposição.
 ## v7
 - Cartões de crédito: cartões, compras parceladas, faturas, limite e pagamento de fatura.
 ## v6.1

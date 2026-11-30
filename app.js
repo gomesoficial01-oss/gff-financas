@@ -7,8 +7,8 @@ const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
-  ["contas", "lanc", "orc", "pagar", "cartoes"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
-  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes })[b.dataset.mod]();
+  ["contas", "lanc", "orc", "pagar", "cartoes", "compras"].forEach(m => $("mod-" + m).hidden = b.dataset.mod !== m);
+  ({ contas: listarContas, lanc: listarLanc, orc: listarOrc, pagar: listarPagar, cartoes: listarCartoes, compras: listarCompras })[b.dataset.mod]();
 });
 
 async function carregarBase() {
@@ -287,5 +287,111 @@ $("f-compra").onsubmit = async e => {
   if (pi.error) { console.error(pi.error); await sb.from("card_purchases").delete().eq("id", pu.data.id); return msgx("m-compra", "Não foi possível criar as parcelas: " + pi.error.message); }
   await Promise.all(refs.map((r, k) => { const inv = ex.find(x => x.reference_month === iso(r)); return sb.from("invoices").update({ total_amount_cents: Number(inv.total_amount_cents || 0) + parcelas[k].amount_cents }).eq("id", inv.id); }));
   msgx("m-compra", "Compra lançada em " + n + (n === 1 ? " parcela." : " parcelas."), true); $("k-desc").value = ""; $("k-valor").value = ""; $("k-parc").value = "1"; listarCartoes();
+};
+
+const r3 = x => Math.round(x * 1000) / 1000, num = s => Number(String(s).replace(",", "."));
+let sl = [], si = [], inv = [];
+async function listarCompras() {
+  const f = GFF.familia, sv = $("s-lista").value;
+  const [l, e] = await Promise.all([
+    sb.from("shopping_lists").select("id,name,store_name").eq("family_id", f).eq("status", "open").order("created_at", { ascending: false }),
+    sb.from("inventory_items").select("id,name,quantity,unit,minimum_quantity,ideal_quantity").eq("family_id", f).order("name")
+  ]);
+  if (l.error || e.error) { $("l-itens").replaceChildren(el("div", "Não foi possível carregar as compras.", "vazio")); return; }
+  sl = l.data; inv = e.data;
+  $("s-lista").innerHTML = ""; sl.forEach(x => { const o = el("option", x.name + (x.store_name ? " · " + x.store_name : "")); o.value = x.id; $("s-lista").append(o); });
+  if (sv && sl.some(x => x.id === sv)) $("s-lista").value = sv;
+  await listarItens(); listarEstoque();
+}
+async function listarItens() {
+  const box = $("l-itens"); box.innerHTML = ""; const lid = $("s-lista").value;
+  if (!lid) { si = []; $("s-total").textContent = ""; box.append(el("div", "Nenhuma lista aberta. Crie uma abaixo.", "vazio")); return; }
+  const r = await sb.from("shopping_items").select("id,name,quantity,unit,estimated_price_cents,actual_price_cents,checked").eq("shopping_list_id", lid).order("created_at");
+  if (r.error) { box.append(el("div", "Não foi possível carregar os itens.", "vazio")); return; }
+  si = r.data;
+  const est = si.reduce((s, x) => s + Number(x.estimated_price_cents || 0), 0), gasto = si.filter(x => x.checked).reduce((s, x) => s + Number(x.actual_price_cents || 0), 0);
+  $("s-total").textContent = "Estimado " + brl(est / 100) + " · Gasto " + brl(gasto / 100) + " · " + si.filter(x => x.checked).length + "/" + si.length + " comprados";
+  if (!si.length) box.append(el("div", "Lista vazia. Adicione itens abaixo.", "vazio"));
+  [...si].sort((a, b) => a.checked - b.checked).forEach(x => {
+    const d = el("div", null, "item" + (x.checked ? " paga" : "")), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.name), el("div", r3(Number(x.quantity)) + " " + (x.unit || "un") + (x.checked ? " · pago " + brl(Number(x.actual_price_cents || 0) / 100) : x.estimated_price_cents ? " · est. " + brl(Number(x.estimated_price_cents) / 100) : ""), "mut"));
+    const b = el("button", x.checked ? "Desfazer" : "Comprei"); b.style.color = "var(--pri)"; b.onclick = () => x.checked ? desfazer(x) : comprei(x);
+    const rm = el("button", "Excluir"); rm.setAttribute("aria-label", "Excluir " + x.name); rm.onclick = async () => { await sb.from("shopping_items").delete().eq("id", x.id); await totais(); listarItens(); };
+    d.append(i, b, rm); box.append(d);
+  });
+}
+async function totais() {
+  const lid = $("s-lista").value; if (!lid) return;
+  const r = await sb.from("shopping_items").select("estimated_price_cents,actual_price_cents,checked").eq("shopping_list_id", lid);
+  if (r.error) return;
+  await sb.from("shopping_lists").update({ estimated_total_cents: r.data.reduce((s, x) => s + Number(x.estimated_price_cents || 0), 0), actual_total_cents: r.data.filter(x => x.checked).reduce((s, x) => s + Number(x.actual_price_cents || 0), 0) }).eq("id", lid);
+}
+async function comprei(x) {
+  const p = prompt("Quanto pagou por este item? (R$, total)", x.estimated_price_cents ? (Number(x.estimated_price_cents) / 100).toFixed(2).replace(".", ",") : "");
+  if (p === null) return; const v = Math.round(num(p) * 100);
+  if (!isFinite(v) || v < 0) return alert("Valor inválido.");
+  const r = await sb.from("shopping_items").update({ checked: true, actual_price_cents: v }).eq("id", x.id);
+  if (r.error) { console.error(r.error); return alert("Não foi possível salvar: " + r.error.message); }
+  const m = inv.find(y => y.name.trim().toLowerCase() === x.name.trim().toLowerCase());
+  if (m && confirm("Somar " + r3(Number(x.quantity)) + " ao estoque de " + m.name + "?")) {
+    await sb.from("inventory_items").update({ quantity: r3(Number(m.quantity) + Number(x.quantity)) }).eq("id", m.id);
+    await sb.from("inventory_movements").insert({ family_id: GFF.familia, inventory_item_id: m.id, movement_type: "purchase", quantity: Number(x.quantity), notes: "Compra da lista", created_by: GFF.userId });
+  }
+  await totais(); listarCompras();
+}
+async function desfazer(x) { await sb.from("shopping_items").update({ checked: false, actual_price_cents: null }).eq("id", x.id); await totais(); listarItens(); }
+$("s-lista").onchange = listarItens;
+$("s-concluir").onclick = async () => { const id = $("s-lista").value; if (!id) return; if (confirm("Concluir esta lista? Ela sai das listas abertas.")) { await sb.from("shopping_lists").update({ status: "completed" }).eq("id", id); listarCompras(); } };
+$("f-lista").onsubmit = async e => {
+  e.preventDefault();
+  const r = await sb.from("shopping_lists").insert({ family_id: GFF.familia, name: $("ln-nome").value.trim(), store_name: $("ln-loja").value.trim() || null, status: "open", created_by: GFF.userId }).select("id").single();
+  if (r.error) { console.error(r.error); return msgx("m-lista", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-lista", "Lista criada.", true); e.target.reset(); await listarCompras(); $("s-lista").value = r.data.id; listarItens();
+};
+$("f-item").onsubmit = async e => {
+  e.preventDefault(); const lid = $("s-lista").value; if (!lid) return msgx("m-item", "Crie uma lista primeiro.");
+  const pr = $("i-preco").value;
+  const r = await sb.from("shopping_items").insert({ family_id: GFF.familia, shopping_list_id: lid, name: $("i-nome").value.trim(), quantity: Number($("i-qtd").value), unit: $("i-un").value.trim() || null, estimated_price_cents: pr === "" ? null : Math.round(Number(pr) * 100), checked: false });
+  if (r.error) { console.error(r.error); return msgx("m-item", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-item", "Item adicionado.", true); $("i-nome").value = ""; $("i-qtd").value = "1"; $("i-preco").value = ""; await totais(); listarItens();
+};
+function listarEstoque() {
+  const box = $("l-estoque"); box.innerHTML = "";
+  if (!inv.length) { box.append(el("div", "Estoque vazio. Adicione o primeiro item abaixo.", "vazio")); return; }
+  const baixo = x => Number(x.minimum_quantity) > 0 && Number(x.quantity) < Number(x.minimum_quantity);
+  [...inv].sort((a, b) => baixo(b) - baixo(a)).forEach(x => {
+    const d = el("div", null, "item" + (baixo(x) ? " venc" : "")), i = el("div"); i.style.flex = "1";
+    i.append(el("b", x.name), el("div", r3(Number(x.quantity)) + " " + (x.unit || "un") + " · mín. " + r3(Number(x.minimum_quantity || 0)) + (baixo(x) ? " — estoque baixo" : ""), "mut"));
+    const a = el("button", "+ Entrada"), s = el("button", "− Saída"); a.style.color = s.style.color = "var(--pri)"; a.onclick = () => mover(x, "in"); s.onclick = () => mover(x, "out");
+    const rm = el("button", "Excluir"); rm.setAttribute("aria-label", "Excluir " + x.name);
+    rm.onclick = async () => { if (!confirm("Excluir " + x.name + " do estoque?")) return; const r = await sb.from("inventory_items").delete().eq("id", x.id); if (r.error) alert("Não foi possível excluir: " + r.error.message); listarCompras(); };
+    d.append(i, a, s, rm); box.append(d);
+  });
+}
+async function mover(x, tipo) {
+  const p = prompt((tipo === "in" ? "Quantidade que entrou" : "Quantidade consumida") + " (" + (x.unit || "un") + "):");
+  if (p === null) return; const q = num(p); if (!(q > 0)) return alert("Quantidade inválida.");
+  const nova = tipo === "in" ? r3(Number(x.quantity) + q) : Math.max(0, r3(Number(x.quantity) - q));
+  const r = await sb.from("inventory_items").update({ quantity: nova }).eq("id", x.id);
+  if (r.error) { console.error(r.error); return alert("Não foi possível salvar: " + r.error.message); }
+  await sb.from("inventory_movements").insert({ family_id: GFF.familia, inventory_item_id: x.id, movement_type: tipo === "in" ? "addition" : "consumption", quantity: q, created_by: GFF.userId });
+  listarCompras();
+}
+$("e-repor").onclick = async () => {
+  const lid = $("s-lista").value; if (!lid) return alert("Crie uma lista de compras primeiro.");
+  const baixos = inv.filter(x => Number(x.minimum_quantity) > 0 && Number(x.quantity) < Number(x.minimum_quantity));
+  if (!baixos.length) return alert("Nenhum item abaixo do mínimo.");
+  const ja = new Set(si.map(x => x.name.trim().toLowerCase()));
+  const novos = baixos.filter(x => !ja.has(x.name.trim().toLowerCase())).map(x => ({ family_id: GFF.familia, shopping_list_id: lid, name: x.name, unit: x.unit || null, quantity: r3((Number(x.ideal_quantity) > Number(x.minimum_quantity) ? Number(x.ideal_quantity) : Number(x.minimum_quantity)) - Number(x.quantity)), checked: false }));
+  if (!novos.length) return alert("Os itens baixos já estão na lista.");
+  const r = await sb.from("shopping_items").insert(novos);
+  if (r.error) { console.error(r.error); return alert("Não foi possível adicionar: " + r.error.message); }
+  alert(novos.length + (novos.length === 1 ? " item adicionado" : " itens adicionados") + " à lista."); listarItens();
+};
+$("f-estq").onsubmit = async e => {
+  e.preventDefault(); const id = $("en-ideal").value;
+  const r = await sb.from("inventory_items").insert({ family_id: GFF.familia, name: $("en-nome").value.trim(), quantity: Number($("en-qtd").value), unit: $("en-un").value.trim() || null, minimum_quantity: Number($("en-min").value), ideal_quantity: id === "" ? null : Number(id) });
+  if (r.error) { console.error(r.error); return msgx("m-estq", "Não foi possível salvar: " + r.error.message); }
+  msgx("m-estq", "Item adicionado ao estoque.", true); e.target.reset(); $("en-qtd").value = "0"; $("en-min").value = "1"; listarCompras();
 };
 window.onEntrar = listarContas;
