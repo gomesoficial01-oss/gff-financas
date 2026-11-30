@@ -1,4 +1,6 @@
 # Histórico
+## v8.1
+- Corrigido: campos opcionais vazios não são mais enviados como null (ideal_quantity, unit, etc.).
 ## v8
 - Compras: listas, preço real, estoque doméstico com mínimo, entradas/saídas e reposição.
 ## v7

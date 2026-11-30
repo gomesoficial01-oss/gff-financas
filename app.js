@@ -263,7 +263,7 @@ async function pagarFatura(inv, card, total, mes) {
 }
 $("f-cartao").onsubmit = async e => {
   e.preventDefault();
-  const r = await sb.from("credit_cards").insert({ family_id: GFF.familia, name: $("n-cnome").value.trim(), issuer: $("n-banco").value.trim() || null, credit_limit_cents: Math.round(Number($("n-limite").value) * 100), closing_day: Number($("n-fecha").value), due_day: Number($("n-venc").value), active: true });
+  const r = await sb.from("credit_cards").insert({ family_id: GFF.familia, name: $("n-cnome").value.trim(), ...($("n-banco").value.trim() ? { issuer: $("n-banco").value.trim() } : {}), credit_limit_cents: Math.round(Number($("n-limite").value) * 100), closing_day: Number($("n-fecha").value), due_day: Number($("n-venc").value), active: true });
   if (r.error) { console.error(r.error); return msgx("m-cartao", "Não foi possível salvar: " + r.error.message); }
   msgx("m-cartao", "Cartão cadastrado.", true); e.target.reset(); listarCartoes();
 };
@@ -339,19 +339,19 @@ async function comprei(x) {
   }
   await totais(); listarCompras();
 }
-async function desfazer(x) { await sb.from("shopping_items").update({ checked: false, actual_price_cents: null }).eq("id", x.id); await totais(); listarItens(); }
+async function desfazer(x) { await sb.from("shopping_items").update({ checked: false, actual_price_cents: 0 }).eq("id", x.id); await totais(); listarItens(); }
 $("s-lista").onchange = listarItens;
 $("s-concluir").onclick = async () => { const id = $("s-lista").value; if (!id) return; if (confirm("Concluir esta lista? Ela sai das listas abertas.")) { await sb.from("shopping_lists").update({ status: "completed" }).eq("id", id); listarCompras(); } };
 $("f-lista").onsubmit = async e => {
   e.preventDefault();
-  const r = await sb.from("shopping_lists").insert({ family_id: GFF.familia, name: $("ln-nome").value.trim(), store_name: $("ln-loja").value.trim() || null, status: "open", created_by: GFF.userId }).select("id").single();
+  const r = await sb.from("shopping_lists").insert({ family_id: GFF.familia, name: $("ln-nome").value.trim(), ...($("ln-loja").value.trim() ? { store_name: $("ln-loja").value.trim() } : {}), status: "open", created_by: GFF.userId }).select("id").single();
   if (r.error) { console.error(r.error); return msgx("m-lista", "Não foi possível salvar: " + r.error.message); }
   msgx("m-lista", "Lista criada.", true); e.target.reset(); await listarCompras(); $("s-lista").value = r.data.id; listarItens();
 };
 $("f-item").onsubmit = async e => {
   e.preventDefault(); const lid = $("s-lista").value; if (!lid) return msgx("m-item", "Crie uma lista primeiro.");
   const pr = $("i-preco").value;
-  const r = await sb.from("shopping_items").insert({ family_id: GFF.familia, shopping_list_id: lid, name: $("i-nome").value.trim(), quantity: Number($("i-qtd").value), unit: $("i-un").value.trim() || null, estimated_price_cents: pr === "" ? null : Math.round(Number(pr) * 100), checked: false });
+  const r = await sb.from("shopping_items").insert({ family_id: GFF.familia, shopping_list_id: lid, name: $("i-nome").value.trim(), quantity: Number($("i-qtd").value), ...($("i-un").value.trim() ? { unit: $("i-un").value.trim() } : {}), ...(pr === "" ? {} : { estimated_price_cents: Math.round(Number(pr) * 100) }), checked: false });
   if (r.error) { console.error(r.error); return msgx("m-item", "Não foi possível salvar: " + r.error.message); }
   msgx("m-item", "Item adicionado.", true); $("i-nome").value = ""; $("i-qtd").value = "1"; $("i-preco").value = ""; await totais(); listarItens();
 };
@@ -382,7 +382,7 @@ $("e-repor").onclick = async () => {
   const baixos = inv.filter(x => Number(x.minimum_quantity) > 0 && Number(x.quantity) < Number(x.minimum_quantity));
   if (!baixos.length) return alert("Nenhum item abaixo do mínimo.");
   const ja = new Set(si.map(x => x.name.trim().toLowerCase()));
-  const novos = baixos.filter(x => !ja.has(x.name.trim().toLowerCase())).map(x => ({ family_id: GFF.familia, shopping_list_id: lid, name: x.name, unit: x.unit || null, quantity: r3((Number(x.ideal_quantity) > Number(x.minimum_quantity) ? Number(x.ideal_quantity) : Number(x.minimum_quantity)) - Number(x.quantity)), checked: false }));
+  const novos = baixos.filter(x => !ja.has(x.name.trim().toLowerCase())).map(x => ({ family_id: GFF.familia, shopping_list_id: lid, name: x.name, ...(x.unit ? { unit: x.unit } : {}), quantity: r3((Number(x.ideal_quantity) > Number(x.minimum_quantity) ? Number(x.ideal_quantity) : Number(x.minimum_quantity)) - Number(x.quantity)), checked: false }));
   if (!novos.length) return alert("Os itens baixos já estão na lista.");
   const r = await sb.from("shopping_items").insert(novos);
   if (r.error) { console.error(r.error); return alert("Não foi possível adicionar: " + r.error.message); }
@@ -390,7 +390,7 @@ $("e-repor").onclick = async () => {
 };
 $("f-estq").onsubmit = async e => {
   e.preventDefault(); const id = $("en-ideal").value;
-  const r = await sb.from("inventory_items").insert({ family_id: GFF.familia, name: $("en-nome").value.trim(), quantity: Number($("en-qtd").value), unit: $("en-un").value.trim() || null, minimum_quantity: Number($("en-min").value), ideal_quantity: id === "" ? null : Number(id) });
+  const r = await sb.from("inventory_items").insert({ family_id: GFF.familia, name: $("en-nome").value.trim(), quantity: Number($("en-qtd").value), ...($("en-un").value.trim() ? { unit: $("en-un").value.trim() } : {}), minimum_quantity: Number($("en-min").value), ...(id === "" ? {} : { ideal_quantity: Number(id) }) });
   if (r.error) { console.error(r.error); return msgx("m-estq", "Não foi possível salvar: " + r.error.message); }
   msgx("m-estq", "Item adicionado ao estoque.", true); e.target.reset(); $("en-qtd").value = "0"; $("en-min").value = "1"; listarCompras();
 };
